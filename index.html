@@ -39,6 +39,9 @@
       </div>
 
       <div class="topbar__actions">
+        <button type="button" class="btn btn--ghost sync-btn" id="btnSync" title="Sync progress across devices with GitHub" aria-haspopup="dialog" aria-label="Sync progress across devices with GitHub">
+          <span class="sync-dot" aria-hidden="true"></span><span id="syncLabel">Sync</span>
+        </button>
         <button type="button" class="btn btn--ghost" id="btnExpand" title="Open every level and module">Expand all</button>
         <button type="button" class="btn btn--ghost" id="btnCollapse" title="Close every level and module">Collapse all</button>
         <button type="button" class="btn btn--ghost btn--danger" id="btnReset" title="Uncheck every topic">Reset</button>
@@ -199,12 +202,76 @@
       <div class="wrap footer__inner">
         <div>
           <strong>AI Engineering Roadmap · Study Tracker</strong>
-          <p>An unofficial study tracker. Topic list and structure follow the <a href="https://ai-engineer-roadmap-2026.vercel.app/" target="_blank" rel="noopener noreferrer">CampusX AI Engineering Roadmap</a>; level descriptions are original summaries. Your progress lives only in this browser.</p>
+          <p>An unofficial study tracker. Topic list and structure follow the <a href="https://ai-engineer-roadmap-2026.vercel.app/" target="_blank" rel="noopener noreferrer">CampusX AI Engineering Roadmap</a>; level descriptions are original summaries. Your progress is saved in this browser and, if you turn on GitHub sync, to your own GitHub repository.</p>
         </div>
         <a class="btn btn--ghost btn--small" href="#top">Back to top ↑</a>
       </div>
     </footer>
   </main>
+
+  <!-- GitHub sync dialog -->
+  <div class="modal-overlay" id="syncOverlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="syncTitle">
+      <header class="modal__head">
+        <div>
+          <p class="eyebrow">GitHub sync</p>
+          <h2 class="modal__title" id="syncTitle">Sync progress across devices</h2>
+        </div>
+        <button type="button" class="modal__close" id="syncClose" aria-label="Close sync settings">✕</button>
+      </header>
+      <div class="modal__body">
+        <div id="syncConnectView">
+          <p class="sync-lead">Your ticks are saved to <code>progress.json</code> in your GitHub repo, so your laptop and phone stay in sync. Connect each device once with a GitHub token.</p>
+
+          <ol class="sync-steps">
+            <li>
+              <strong>Create a fine-grained token</strong>
+              <p>Open the GitHub token page and set:</p>
+              <ul class="sync-list">
+                <li><b>Repository access</b> → Only select repositories → <code>ai-roadmap-tracker</code></li>
+                <li><b>Permissions</b> → Repository permissions → <b>Contents: Read and write</b></li>
+                <li><b>Expiration</b> → your choice (for example 1 year)</li>
+              </ul>
+              <a class="btn btn--soft btn--small" id="syncTokenLink" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Open GitHub token page ↗</a>
+            </li>
+            <li>
+              <strong>Paste the token here</strong>
+              <div class="sync-token-row">
+                <input type="password" id="syncToken" class="sync-token" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="GitHub token">
+                <button type="button" class="btn btn--ghost btn--small" id="syncToggleToken" aria-label="Show token">Show</button>
+              </div>
+              <p class="sync-error" id="syncError" role="alert" hidden></p>
+              <button type="button" class="btn btn--primary" id="syncConnect">Connect &amp; sync</button>
+            </li>
+          </ol>
+
+          <p class="sync-note">The token is stored only in this browser and sent only to <code>api.github.com</code>. It is scoped to this one repository and you can revoke it on GitHub at any time. Your progress file is visible in the public repo.</p>
+        </div>
+
+        <div id="syncConnectedView" hidden>
+          <div class="sync-connected">
+            <span class="sync-connected__ico" aria-hidden="true">✓</span>
+            <div>
+              <strong id="syncConnectedTitle">Connected to GitHub</strong>
+              <p id="syncConnectedMeta"></p>
+            </div>
+          </div>
+          <p class="sync-error" id="syncError2" role="alert" hidden></p>
+          <div class="sync-actions">
+            <button type="button" class="btn btn--primary" id="syncNowBtn">Sync now</button>
+            <a class="btn btn--soft" id="syncRepoLink" href="https://github.com/augustcoding/ai-roadmap-tracker/blob/progress/progress.json" target="_blank" rel="noopener noreferrer">View on GitHub ↗</a>
+            <button type="button" class="btn btn--ghost btn--danger" id="syncDisconnect">Disconnect</button>
+          </div>
+          <dl class="sync-facts">
+            <div><dt>Repository</dt><dd>augustcoding/ai-roadmap-tracker</dd></div>
+            <div><dt>Progress file</dt><dd>progress.json · progress branch</dd></div>
+            <div><dt>Last synced</dt><dd id="syncLastSynced">Not yet</dd></div>
+          </dl>
+          <p class="sync-note">Changes sync automatically a moment after you tick a topic. To use your progress on another device, open this same page there and connect with a token. Disconnecting removes the token from this browser only — your ticks stay here and on GitHub.</p>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Official notes viewer -->
   <div class="notes-overlay" id="notesOverlay" hidden>

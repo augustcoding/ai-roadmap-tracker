@@ -13,6 +13,19 @@
   }
 
   var STORAGE_KEY = 'ai-roadmap-tracker-v1';
+  var SYNC_KEY = 'ai-roadmap-sync-v1';
+
+  // GitHub sync target. Progress is stored on a separate "progress" branch so
+  // that saving ticks does not trigger a GitHub Pages rebuild on every change.
+  var SYNC = {
+    owner: 'augustcoding',
+    repo: 'ai-roadmap-tracker',
+    branch: 'progress',
+    path: 'progress.json',
+    api: 'https://api.github.com'
+  };
+  SYNC.repoUrl = 'https://github.com/' + SYNC.owner + '/' + SYNC.repo;
+  SYNC.rawUrl = 'https://raw.githubusercontent.com/' + SYNC.owner + '/' + SYNC.repo + '/' + SYNC.branch + '/' + SYNC.path;
 
   /* ------------------------------------------------------------------------
      Derived data
@@ -87,21 +100,62 @@
      State
      ------------------------------------------------------------------------ */
 
-  var state = { checked: new Set() };
+  var state = { checked: new Set(), marks: {} };
   var storageOk = true;
   var filter = { text: '', hideDone: false };
   var openState = {};
   var wasComplete = false;
+
+  // Each topic has a signed timestamp ("mark"):
+  //   +t  -> checked at time t
+  //   -t  -> unchecked at time t (a tombstone, so unchecking syncs too)
+  // Merging two devices takes the newer mark per topic, which makes syncing
+  // order-independent: no device can overwrite another's newer changes.
+  var lastTs = 0;
+
+  function nextTs() {
+    var t = Date.now();
+    if (t <= lastTs) t = lastTs + 1;
+    lastTs = t;
+    return t;
+  }
+
+  function sanitizeMarks(obj) {
+    var out = {};
+    if (!obj || typeof obj !== 'object') return out;
+    Object.keys(obj).forEach(function (id) {
+      var v = obj[id];
+      if (!topicMeta.has(id) || typeof v !== 'number' || !isFinite(v) || v === 0) return;
+      v = v > 0 ? Math.floor(v) : -Math.floor(-v);
+      out[id] = v;
+      if (Math.abs(v) > lastTs) lastTs = Math.abs(v);
+    });
+    return out;
+  }
+
+  function applyMarks() {
+    state.checked = new Set();
+    Object.keys(state.marks).forEach(function (id) {
+      if (state.marks[id] > 0) state.checked.add(id);
+    });
+  }
 
   function load() {
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
       var parsed = JSON.parse(raw);
-      var arr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.checked) ? parsed.checked : (parsed && Array.isArray(parsed.completed) ? parsed.completed : []));
-      arr.forEach(function (id) {
-        if (typeof id === 'string' && topicMeta.has(id)) state.checked.add(id);
-      });
+      if (parsed && parsed.items && typeof parsed.items === 'object') {
+        state.marks = sanitizeMarks(parsed.items);
+      } else {
+        // Older v1 format: { checked: [ids] } or { completed: [ids] }
+        var arr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.checked) ? parsed.checked : (parsed && Array.isArray(parsed.completed) ? parsed.completed : []));
+        var ts = nextTs();
+        arr.forEach(function (id) {
+          if (typeof id === 'string' && topicMeta.has(id)) state.marks[id] = ts;
+        });
+      }
+      applyMarks();
     } catch (e) {
       storageOk = false;
     }
@@ -110,8 +164,8 @@
   function save() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        v: 1,
-        checked: Array.from(state.checked),
+        v: 2,
+        items: state.marks,
         updatedAt: new Date().toISOString()
       }));
       storageOk = true;
@@ -119,6 +173,50 @@
       storageOk = false;
     }
     updateSaveStatus();
+  }
+
+  function setMark(id, on) {
+    if (!topicMeta.has(id)) return;
+    if (on) {
+      state.checked.add(id);
+      state.marks[id] = nextTs();
+    } else {
+      if (!Object.prototype.hasOwnProperty.call(state.marks, id)) return;
+      state.checked.delete(id);
+      state.marks[id] = -nextTs();
+    }
+  }
+
+  function setMarks(ids, on) {
+    if (on) {
+      var ts = nextTs();
+      ids.forEach(function (id) {
+        if (!topicMeta.has(id)) return;
+        state.checked.add(id);
+        state.marks[id] = ts;
+      });
+    } else {
+      var ts2 = nextTs();
+      ids.forEach(function (id) {
+        if (!topicMeta.has(id) || !Object.prototype.hasOwnProperty.call(state.marks, id)) return;
+        state.checked.delete(id);
+        state.marks[id] = -ts2;
+      });
+    }
+  }
+
+  // Replace local progress with exactly the given set of checked topics
+  // (used by Import), giving every mark a fresh timestamp so it wins on merge.
+  function replaceChecked(ids) {
+    var ts = nextTs();
+    var keep = new Set(ids);
+    Object.keys(state.marks).forEach(function (id) {
+      if (!keep.has(id) && state.marks[id] > 0) state.marks[id] = -ts;
+    });
+    keep.forEach(function (id) {
+      if (topicMeta.has(id)) state.marks[id] = ts;
+    });
+    applyMarks();
   }
 
   /* ------------------------------------------------------------------------
@@ -186,6 +284,26 @@
   var saveStatusEl = document.getElementById('saveStatus');
   var toTopEl = document.getElementById('toTop');
   var importFileEl = document.getElementById('importFile');
+
+  var syncBtn = document.getElementById('btnSync');
+  var syncLabel = document.getElementById('syncLabel');
+  var syncOverlay = document.getElementById('syncOverlay');
+  var syncClose = document.getElementById('syncClose');
+  var syncConnectView = document.getElementById('syncConnectView');
+  var syncConnectedView = document.getElementById('syncConnectedView');
+  var syncForm = document.getElementById('syncForm');
+  var syncTokenInput = document.getElementById('syncToken');
+  var syncToggleToken = document.getElementById('syncToggleToken');
+  var syncConnectBtn = document.getElementById('syncConnect');
+  var syncError = document.getElementById('syncError');
+  var syncConnectedTitle = document.getElementById('syncConnectedTitle');
+  var syncConnectedMeta = document.getElementById('syncConnectedMeta');
+  var syncError2 = document.getElementById('syncError2');
+  var syncNowBtn = document.getElementById('syncNowBtn');
+  var syncDisconnectBtn = document.getElementById('syncDisconnect');
+  var syncLastSynced = document.getElementById('syncLastSynced');
+  var syncRepoLink = document.getElementById('syncRepoLink');
+  var syncTokenLink = document.getElementById('syncTokenLink');
 
   var notesOverlay = document.getElementById('notesOverlay');
   var notesTitle = document.getElementById('notesTitle');
@@ -483,10 +601,7 @@
   }
 
   function updateSaveStatus() {
-    if (!saveStatusEl) return;
-    saveStatusEl.textContent = storageOk
-      ? 'Progress is saved automatically in this browser.'
-      : 'Browser storage is unavailable — use Export progress to keep your ticks.';
+    updateSyncUI();
   }
 
   function updateProgress() {
@@ -790,16 +905,508 @@
   });
 
   /* ------------------------------------------------------------------------
+     GitHub sync
+     Progress lives in progress.json on the repo's "progress" branch. Every
+     device merges by per-topic timestamp, so laptop and phone converge
+     without overwriting each other's newer ticks.
+     ------------------------------------------------------------------------ */
+
+  var syncCfg = { token: '', login: '', lastSyncedAt: 0 };
+  var syncState = {
+    status: 'off',      // off | idle | syncing | error
+    lastError: '',
+    busy: false,
+    queued: false,
+    dirty: false,
+    epoch: 0,
+    lastAttempt: 0
+  };
+  var pushTimer = null;
+  var syncLastFocus = null;
+
+  function loadSyncCfg() {
+    try {
+      var raw = localStorage.getItem(SYNC_KEY);
+      if (!raw) return;
+      var p = JSON.parse(raw);
+      if (p && typeof p.token === 'string' && p.token) {
+        syncCfg.token = p.token;
+        syncCfg.login = typeof p.login === 'string' ? p.login : '';
+        syncCfg.lastSyncedAt = typeof p.lastSyncedAt === 'number' ? p.lastSyncedAt : 0;
+        syncState.status = 'idle';
+      }
+    } catch (e) {}
+  }
+
+  function persistSyncCfg() {
+    try {
+      if (syncCfg.token) {
+        localStorage.setItem(SYNC_KEY, JSON.stringify({
+          token: syncCfg.token,
+          login: syncCfg.login,
+          lastSyncedAt: syncCfg.lastSyncedAt
+        }));
+      } else {
+        localStorage.removeItem(SYNC_KEY);
+      }
+    } catch (e) {}
+  }
+
+  function ghHeaders(token, extra) {
+    var h = { 'Accept': 'application/vnd.github+json' };
+    if (token) h.Authorization = 'Bearer ' + token;
+    if (extra) Object.keys(extra).forEach(function (k) { h[k] = extra[k]; });
+    return h;
+  }
+
+  function b64encode(str) {
+    var bytes = new TextEncoder().encode(str);
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function b64decode(b64) {
+    var bin = atob(String(b64 || '').replace(/\s+/g, ''));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+
+  function GhError(message, status) {
+    this.name = 'GhError';
+    this.message = message;
+    this.status = status || 0;
+  }
+  GhError.prototype = Object.create(Error.prototype);
+
+  function ghErrorFrom(res, action) {
+    var status = res.status;
+    var msg;
+    if (status === 401) {
+      msg = 'GitHub rejected the token (401). It may be wrong, expired, or revoked — create a new one and paste it here.';
+    } else if (status === 403) {
+      msg = 'GitHub refused the request (403). Check that the token has “Contents: Read and write” permission for ' + SYNC.repo + ', or try again later if you hit a rate limit.';
+    } else if (status === 404) {
+      msg = action === 'connect'
+        ? 'That token cannot access ' + SYNC.owner + '/' + SYNC.repo + ' (404). When creating the token, choose “Only select repositories” and pick ' + SYNC.repo + '.'
+        : 'GitHub could not find the repository or progress file (404). Check the token still has access to ' + SYNC.owner + '/' + SYNC.repo + '.';
+    } else if (status === 422) {
+      msg = 'GitHub could not save the progress file (422). If this keeps happening, check that the “' + SYNC.branch + '” branch exists.';
+    } else if (status >= 500) {
+      msg = 'GitHub is having trouble right now (' + status + '). Will retry automatically.';
+    } else {
+      msg = 'GitHub request failed (' + status + ').';
+    }
+    return new GhError(msg, status);
+  }
+
+  function marksEqual(a, b) {
+    var ka = Object.keys(a);
+    var kb = Object.keys(b);
+    if (ka.length !== kb.length) return false;
+    for (var i = 0; i < ka.length; i++) {
+      if (a[ka[i]] !== b[ka[i]]) return false;
+    }
+    return true;
+  }
+
+  function mergeMarks(a, b) {
+    var out = {};
+    Object.keys(a).forEach(function (id) {
+      if (topicMeta.has(id)) out[id] = a[id];
+    });
+    Object.keys(b).forEach(function (id) {
+      var v = b[id];
+      if (!topicMeta.has(id) || typeof v !== 'number' || !isFinite(v) || v === 0) return;
+      if (!Object.prototype.hasOwnProperty.call(out, id)) { out[id] = v; return; }
+      var cur = out[id];
+      var av = Math.abs(v);
+      var ac = Math.abs(cur);
+      if (av > ac || (av === ac && v > 0 && cur < 0)) out[id] = v;
+    });
+    return out;
+  }
+
+  function buildRemotePayload(marks) {
+    var done = 0;
+    Object.keys(marks).forEach(function (id) { if (marks[id] > 0) done++; });
+    return {
+      app: 'ai-roadmap-tracker',
+      version: 2,
+      total: TOTAL,
+      done: done,
+      percent: TOTAL ? Math.round((done / TOTAL) * 1000) / 10 : 0,
+      updatedAt: new Date().toISOString(),
+      items: marks
+    };
+  }
+
+  async function fetchRemote() {
+    var url = SYNC.api + '/repos/' + SYNC.owner + '/' + SYNC.repo + '/contents/' + SYNC.path +
+      '?ref=' + encodeURIComponent(SYNC.branch) + '&t=' + Date.now();
+    var res;
+    try {
+      res = await fetch(url, { headers: ghHeaders(syncCfg.token), cache: 'no-store' });
+    } catch (e) {
+      throw new GhError('Could not reach GitHub. Check your internet connection.');
+    }
+    if (res.status === 404) return { exists: false, sha: null, items: {} };
+    if (!res.ok) throw ghErrorFrom(res, 'read');
+    var data = await res.json();
+    var parsed = {};
+    try { parsed = JSON.parse(b64decode(data.content)); } catch (e) {}
+    return { exists: true, sha: data.sha, items: sanitizeMarks(parsed.items || {}) };
+  }
+
+  async function putRemote(marks, sha) {
+    var payload = buildRemotePayload(marks);
+    var body = {
+      message: 'Update progress: ' + payload.done + '/' + payload.total + ' topics (' + payload.percent + '%)',
+      content: b64encode(JSON.stringify(payload, null, 2)),
+      branch: SYNC.branch
+    };
+    if (sha) body.sha = sha;
+    var res;
+    try {
+      res = await fetch(SYNC.api + '/repos/' + SYNC.owner + '/' + SYNC.repo + '/contents/' + SYNC.path, {
+        method: 'PUT',
+        headers: ghHeaders(syncCfg.token, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify(body),
+        cache: 'no-store'
+      });
+    } catch (e) {
+      throw new GhError('Could not reach GitHub. Check your internet connection.');
+    }
+    if (res.ok) {
+      var data = await res.json();
+      return { ok: true, sha: data.content && data.content.sha };
+    }
+    // 409 = someone pushed between our read and write; 422 = stale/missing sha.
+    // Both are retried by pulling again and merging.
+    if (res.status === 409 || res.status === 422) return { ok: false, status: res.status };
+    throw ghErrorFrom(res, 'write');
+  }
+
+  async function syncNow() {
+    if (!syncCfg.token) return false;
+    if (syncState.busy) { syncState.queued = true; return false; }
+    var epoch = syncState.epoch;
+    syncState.busy = true;
+    syncState.dirty = false;
+    syncState.lastAttempt = Date.now();
+    syncState.status = 'syncing';
+    updateSyncUI();
+
+    var ok = false;
+    try {
+      for (var attempt = 0; attempt < 3; attempt++) {
+        var remote = await fetchRemote();
+        if (epoch !== syncState.epoch) return false;
+
+        var merged = mergeMarks(state.marks, remote.items);
+        var localChanged = !marksEqual(merged, state.marks);
+        var needsPush = !remote.exists || !marksEqual(merged, remote.items);
+
+        if (localChanged) {
+          state.marks = merged;
+          applyMarks();
+          save();
+          render();
+          updateProgress();
+        }
+        if (!needsPush) { ok = true; break; }
+
+        var put = await putRemote(merged, remote.sha);
+        if (epoch !== syncState.epoch) return false;
+        if (put.ok) { ok = true; break; }
+      }
+      if (!ok) throw new GhError('GitHub kept rejecting the update (conflict). Will retry automatically.');
+
+      syncState.lastSyncedAt = Date.now();
+      syncCfg.lastSyncedAt = syncState.lastSyncedAt;
+      syncState.lastError = '';
+      syncState.status = 'idle';
+      persistSyncCfg();
+    } catch (err) {
+      if (epoch !== syncState.epoch) return false;
+      syncState.lastError = (err && err.message) ? err.message : 'Sync failed.';
+      syncState.status = 'error';
+      syncState.dirty = true;
+    } finally {
+      if (epoch === syncState.epoch) {
+        syncState.busy = false;
+        updateSyncUI();
+        if (syncState.queued) {
+          syncState.queued = false;
+          schedulePush(300);
+        }
+      }
+    }
+    return ok;
+  }
+
+  function schedulePush(delay) {
+    if (!syncCfg.token) return;
+    syncState.dirty = true;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(function () { syncNow(); }, delay == null ? 1400 : delay);
+    updateSyncUI();
+  }
+
+  function timeAgo(ts) {
+    if (!ts) return 'never';
+    var s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (s < 10) return 'just now';
+    if (s < 60) return s + 's ago';
+    var m = Math.round(s / 60);
+    if (m < 60) return m + ' min ago';
+    var h = Math.round(m / 60);
+    if (h < 24) return h + ' h ago';
+    return Math.round(h / 24) + ' d ago';
+  }
+
+  function syncStatusInfo() {
+    if (!syncCfg.token) {
+      return {
+        key: 'off',
+        label: 'Sync',
+        title: 'Sync progress across devices with GitHub',
+        hero: storageOk
+          ? 'Progress is saved in this browser. Turn on GitHub sync to use it on all your devices.'
+          : 'Browser storage is unavailable — use Export progress to keep your ticks.'
+      };
+    }
+    if (syncState.status === 'syncing') {
+      return { key: 'syncing', label: 'Syncing…', title: 'Syncing with GitHub…', hero: 'Syncing with GitHub…' };
+    }
+    if (syncState.status === 'error') {
+      return {
+        key: 'error',
+        label: 'Retry sync',
+        title: 'GitHub sync failed — click for details',
+        hero: 'GitHub sync failed — will retry automatically.'
+      };
+    }
+    if (syncState.dirty) {
+      return { key: 'syncing', label: 'Saving…', title: 'Saving progress to GitHub…', hero: 'Saving progress to GitHub…' };
+    }
+    return {
+      key: 'synced',
+      label: 'Synced',
+      title: 'Synced with GitHub · ' + timeAgo(syncCfg.lastSyncedAt) + ' — click for sync settings',
+      hero: 'Synced with GitHub · ' + timeAgo(syncCfg.lastSyncedAt)
+    };
+  }
+
+  function refreshSyncDialogDynamic() {
+    if (!syncOverlay || syncOverlay.hidden || !syncCfg.token) return;
+    if (syncConnectedTitle) syncConnectedTitle.textContent = syncCfg.login ? 'Connected as @' + syncCfg.login : 'Connected to GitHub';
+    if (syncLastSynced) {
+      syncLastSynced.textContent = syncCfg.lastSyncedAt
+        ? new Date(syncCfg.lastSyncedAt).toLocaleString() + ' · ' + timeAgo(syncCfg.lastSyncedAt)
+        : 'Not yet';
+    }
+    if (syncNowBtn) {
+      syncNowBtn.disabled = syncState.busy;
+      syncNowBtn.textContent = syncState.busy ? 'Syncing…' : 'Sync now';
+    }
+    if (syncError2) {
+      if (syncState.status === 'error' && syncState.lastError) {
+        syncError2.textContent = syncState.lastError;
+        syncError2.hidden = false;
+      } else {
+        syncError2.hidden = true;
+        syncError2.textContent = '';
+      }
+    }
+  }
+
+  function updateSyncUI() {
+    var info = syncStatusInfo();
+    if (syncBtn) {
+      syncBtn.classList.remove('is-synced', 'is-error', 'is-syncing');
+      if (info.key === 'synced') syncBtn.classList.add('is-synced');
+      if (info.key === 'error') syncBtn.classList.add('is-error');
+      if (info.key === 'syncing') syncBtn.classList.add('is-syncing');
+      syncBtn.title = info.title;
+      syncBtn.setAttribute('aria-label', info.title);
+    }
+    if (syncLabel) syncLabel.textContent = info.label;
+    if (saveStatusEl) saveStatusEl.textContent = info.hero;
+    refreshSyncDialogDynamic();
+  }
+
+  function renderSyncDialog() {
+    if (!syncOverlay) return;
+    var connected = !!syncCfg.token;
+    if (syncConnectView) syncConnectView.hidden = connected;
+    if (syncConnectedView) syncConnectedView.hidden = !connected;
+    if (syncRepoLink) syncRepoLink.href = SYNC.repoUrl + '/blob/' + SYNC.branch + '/' + SYNC.path;
+    if (syncTokenLink) syncTokenLink.href = 'https://github.com/settings/personal-access-tokens/new';
+    if (connected) {
+      if (syncConnectedMeta) {
+        syncConnectedMeta.textContent = 'Progress is saved to ' + SYNC.owner + '/' + SYNC.repo + ' (' + SYNC.path + ' on the “' + SYNC.branch + '” branch) and synced automatically on every device where you connect.';
+      }
+      refreshSyncDialogDynamic();
+    } else {
+      showSyncError('');
+    }
+  }
+
+  function showSyncError(msg) {
+    if (!syncError) return;
+    syncError.textContent = msg || '';
+    syncError.hidden = !msg;
+  }
+
+  function setConnectBusy(busy) {
+    if (syncConnectBtn) {
+      syncConnectBtn.disabled = busy;
+      syncConnectBtn.textContent = busy ? 'Connecting…' : 'Connect & sync';
+    }
+    if (syncTokenInput) syncTokenInput.disabled = busy;
+  }
+
+  function openSyncDialog() {
+    if (!syncOverlay) return;
+    syncLastFocus = document.activeElement;
+    if (syncTokenInput) {
+      syncTokenInput.value = '';
+      syncTokenInput.type = 'password';
+    }
+    if (syncToggleToken) {
+      syncToggleToken.textContent = 'Show';
+      syncToggleToken.setAttribute('aria-label', 'Show token');
+    }
+    renderSyncDialog();
+    syncOverlay.hidden = false;
+    document.documentElement.classList.add('modal-open');
+    var focusEl = syncCfg.token ? syncNowBtn : syncTokenInput;
+    if (focusEl) {
+      setTimeout(function () {
+        try { focusEl.focus({ preventScroll: true }); } catch (e) { focusEl.focus(); }
+      }, 30);
+    }
+  }
+
+  function closeSyncDialog() {
+    if (!syncOverlay || syncOverlay.hidden) return;
+    syncOverlay.hidden = true;
+    document.documentElement.classList.remove('modal-open');
+    if (syncTokenInput) syncTokenInput.value = '';
+    showSyncError('');
+    if (syncLastFocus && typeof syncLastFocus.focus === 'function') {
+      try { syncLastFocus.focus({ preventScroll: true }); } catch (e) { syncLastFocus.focus(); }
+    }
+    syncLastFocus = null;
+  }
+
+  async function connectSync(token) {
+    token = String(token || '').trim();
+    if (!token) { showSyncError('Paste a GitHub token first.'); return; }
+    if (!/^(github_pat_|ghp_|gho_|ghu_|ghs_|ghr_)/.test(token)) {
+      showSyncError('That does not look like a GitHub token. It usually starts with github_pat_ or ghp_.');
+      return;
+    }
+    setConnectBusy(true);
+    showSyncError('');
+    var prevToken = syncCfg.token;
+    var prevLogin = syncCfg.login;
+    try {
+      var userRes;
+      var repoRes;
+      try {
+        userRes = await fetch(SYNC.api + '/user', { headers: ghHeaders(token), cache: 'no-store' });
+        if (!userRes.ok) throw ghErrorFrom(userRes, 'connect');
+        repoRes = await fetch(SYNC.api + '/repos/' + SYNC.owner + '/' + SYNC.repo, { headers: ghHeaders(token), cache: 'no-store' });
+        if (!repoRes.ok) throw ghErrorFrom(repoRes, 'connect');
+      } catch (e) {
+        if (e instanceof GhError) throw e;
+        throw new GhError('Could not reach GitHub. Check your internet connection.');
+      }
+      var user = await userRes.json();
+      var repo = await repoRes.json();
+      if (!repo || !repo.permissions || repo.permissions.push !== true) {
+        throw new GhError('That token can read ' + SYNC.owner + '/' + SYNC.repo + ' but cannot write to it. Edit the token and set Contents to “Read and write”, then try again.');
+      }
+
+      syncCfg.token = token;
+      var ok = await syncNow();
+      if (!ok) {
+        var failMsg = syncState.lastError || 'Could not sync with that token.';
+        syncCfg.token = prevToken;
+        syncCfg.login = prevLogin;
+        syncState.status = prevToken ? 'idle' : 'off';
+        syncState.dirty = false;
+        syncState.lastError = '';
+        updateSyncUI();
+        throw new GhError(failMsg);
+      }
+      syncCfg.login = user.login || '';
+      syncState.status = 'idle';
+      persistSyncCfg();
+      setConnectBusy(false);
+      if (syncTokenInput) syncTokenInput.value = '';
+      renderSyncDialog();
+      updateSyncUI();
+      toast('Connected to GitHub — progress now syncs across your devices.');
+    } catch (err) {
+      setConnectBusy(false);
+      showSyncError(err && err.message ? err.message : 'Could not connect.');
+    }
+  }
+
+  function disconnectSync() {
+    syncState.epoch++;
+    syncState.busy = false;
+    syncState.queued = false;
+    clearTimeout(pushTimer);
+    syncCfg.token = '';
+    syncCfg.login = '';
+    syncCfg.lastSyncedAt = 0;
+    persistSyncCfg();
+    syncState.status = 'off';
+    syncState.dirty = false;
+    syncState.lastError = '';
+    renderSyncDialog();
+    updateSyncUI();
+    toast('Disconnected. Progress stays saved in this browser.');
+  }
+
+  function startSync() {
+    loadSyncCfg();
+    if (syncTokenLink) syncTokenLink.href = 'https://github.com/settings/personal-access-tokens/new';
+    updateSyncUI();
+    if (!syncCfg.token) return;
+
+    syncNow();
+    setInterval(function () {
+      if (syncCfg.token && document.visibilityState === 'visible' && !syncState.busy) syncNow();
+    }, 45000);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && syncCfg.token && !syncState.busy && Date.now() - syncState.lastAttempt > 4000) syncNow();
+    });
+    window.addEventListener('online', function () {
+      if (syncCfg.token) syncNow();
+    });
+    window.addEventListener('focus', function () {
+      if (syncCfg.token && !syncState.busy && Date.now() - syncState.lastAttempt > 8000) syncNow();
+    });
+  }
+
+  /* ------------------------------------------------------------------------
      Export / import / reset
      ------------------------------------------------------------------------ */
 
   function exportProgress() {
     var payload = {
       app: 'ai-roadmap-tracker',
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       totalTopics: TOTAL,
-      completed: Array.from(state.checked)
+      completed: Array.from(state.checked),
+      items: state.marks
     };
     var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
@@ -819,9 +1426,13 @@
     reader.onload = function () {
       try {
         var data = JSON.parse(String(reader.result));
-        var arr = Array.isArray(data)
-          ? data
-          : (data && Array.isArray(data.completed) ? data.completed : (data && Array.isArray(data.checked) ? data.checked : null));
+        var arr = null;
+        if (Array.isArray(data)) arr = data;
+        else if (data && Array.isArray(data.completed)) arr = data.completed;
+        else if (data && Array.isArray(data.checked)) arr = data.checked;
+        else if (data && data.items && typeof data.items === 'object') {
+          arr = Object.keys(data.items).filter(function (k) { return data.items[k] > 0; });
+        }
         if (!arr) throw new Error('Unrecognised format');
         var valid = [];
         var seen = new Set();
@@ -832,8 +1443,9 @@
           }
         });
         if (!valid.length && arr.length > 0) throw new Error('No known topic IDs');
-        state.checked = new Set(valid);
+        replaceChecked(valid);
         save();
+        schedulePush(200);
         render();
         updateProgress();
         toast('Imported ' + valid.length + ' completed topic' + (valid.length === 1 ? '' : 's') + '.');
@@ -854,8 +1466,13 @@
     }
     var msg = 'Reset all progress?\n\nThis will uncheck ' + state.checked.size + ' completed topic' + (state.checked.size === 1 ? '' : 's') + '. This cannot be undone.';
     if (!window.confirm(msg)) return;
-    state.checked.clear();
+    var ts = nextTs();
+    Object.keys(state.marks).forEach(function (id) {
+      if (state.marks[id] > 0) state.marks[id] = -ts;
+    });
+    applyMarks();
     save();
+    schedulePush(200);
     openState = {};
     render();
     updateProgress();
@@ -882,9 +1499,9 @@
     if (t.matches('.topic__check')) {
       var id = t.dataset.topic;
       if (!topicMeta.has(id)) return;
-      if (t.checked) state.checked.add(id);
-      else state.checked.delete(id);
+      setMark(id, t.checked);
       save();
+      schedulePush();
       if (filter.hideDone) {
         render();
         updateProgress();
@@ -901,11 +1518,9 @@
       var g = groupByKey.get(key);
       if (!g) return;
       var shouldCheck = t.checked;
-      g.ids.forEach(function (tid) {
-        if (shouldCheck) state.checked.add(tid);
-        else state.checked.delete(tid);
-      });
+      setMarks(g.ids, shouldCheck);
       save();
+      schedulePush();
       if (filter.hideDone) {
         render();
         updateProgress();
@@ -992,6 +1607,74 @@
     });
   }
 
+  // GitHub sync dialog
+  if (syncBtn) syncBtn.addEventListener('click', openSyncDialog);
+  if (syncClose) syncClose.addEventListener('click', closeSyncDialog);
+  if (syncOverlay) {
+    syncOverlay.addEventListener('click', function (e) {
+      if (e.target === syncOverlay) closeSyncDialog();
+    });
+  }
+  if (syncForm) {
+    syncForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      connectSync(syncTokenInput ? syncTokenInput.value : '');
+    });
+  }
+  if (syncConnectBtn) {
+    syncConnectBtn.addEventListener('click', function () {
+      connectSync(syncTokenInput ? syncTokenInput.value : '');
+    });
+  }
+  if (syncTokenInput) {
+    syncTokenInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        connectSync(syncTokenInput.value);
+      }
+    });
+  }
+  if (syncToggleToken) {
+    syncToggleToken.addEventListener('click', function () {
+      if (!syncTokenInput) return;
+      var show = syncTokenInput.type === 'password';
+      syncTokenInput.type = show ? 'text' : 'password';
+      syncToggleToken.textContent = show ? 'Hide' : 'Show';
+      syncToggleToken.setAttribute('aria-label', show ? 'Hide token' : 'Show token');
+      syncTokenInput.focus();
+    });
+  }
+  if (syncNowBtn) {
+    syncNowBtn.addEventListener('click', function () {
+      syncNow();
+    });
+  }
+  if (syncDisconnectBtn) syncDisconnectBtn.addEventListener('click', disconnectSync);
+
+  document.addEventListener('keydown', function (e) {
+    if (!syncOverlay || syncOverlay.hidden) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeSyncDialog();
+      return;
+    }
+    if (e.key === 'Tab') {
+      var els = Array.prototype.slice.call(syncOverlay.querySelectorAll('a[href], button:not([disabled]), input:not([disabled])')).filter(function (el) {
+        return el.offsetParent !== null;
+      });
+      if (!els.length) return;
+      var first = els[0];
+      var last = els[els.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
   // Level map + phase cards
   levelMapEl.addEventListener('click', function (e) {
     var btn = e.target.closest('[data-level-tile]');
@@ -1001,6 +1684,20 @@
     var btn = e.target.closest('[data-phase-card]');
     if (btn) jumpToPhase(Number(btn.dataset.phaseCard));
   });
+
+  // Keep anchor scroll offsets in sync with the real sticky header height
+  // (it grows on narrow screens where the sync/reset buttons wrap).
+  function syncTopbarHeight() {
+    var tb = document.getElementById('topbar');
+    if (!tb) return;
+    var h = Math.round(tb.getBoundingClientRect().height);
+    if (h > 0) document.documentElement.style.setProperty('--topbar-h', h + 'px');
+  }
+  syncTopbarHeight();
+  window.addEventListener('resize', syncTopbarHeight);
+  if (window.ResizeObserver) {
+    new ResizeObserver(syncTopbarHeight).observe(document.getElementById('topbar'));
+  }
 
   // Back to top
   var ticking = false;
@@ -1027,5 +1724,5 @@
   buildNav();
   render();
   updateProgress();
-  updateSaveStatus();
+  startSync();
 })();
