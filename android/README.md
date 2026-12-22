@@ -38,4 +38,4 @@ gradle assembleDebug
 
 APK output: `android/app/build/outputs/apk/debug/app-debug.apk`.
 
-A CI workflow is included at `.github/workflows/android.yml` (Gradle 8.11.1 + AGP 8.7.3 + JDK 17) that builds on pushes touching `android/**` and publishes a release for tags `widget-v*`. It is not yet pushed because the GitHub CLI login used for this repo lacks the `workflow` scope; run `gh auth refresh -h github.com -s workflow`, then commit and push that file to enable it.
+A CI workflow at `.github/workflows/android.yml` (Gradle 8.11.1 + AGP 8.7.3 + JDK 17) builds the APK automatically whenever files under `android/` change, and pushing a tag like `widget-v1.0.1` builds the APK and attaches it to a GitHub Release as `ai-roadmap-widget-v1.0.1.apk`.
