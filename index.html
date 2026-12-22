@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0c14">
+  <title>AI Engineering Roadmap — Study Tracker</title>
+  <meta name="description" content="A study tracker for the 16-level AI Engineering Roadmap: tick every topic as you finish it and watch your progress grow.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%237c6cff'/%3E%3Cpath d='M18 44 29 20h6l11 24h-7l-2-5H27l-2 5h-7Zm11-11h6l-3-7-3 7Z' fill='%230b0c14'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- Sticky progress header -->
+  <header class="topbar" id="topbar">
+    <div class="topbar__inner">
+      <a class="brand" href="#top" aria-label="Back to top">
+        <span class="brand__mark" aria-hidden="true">AI</span>
+        <span class="brand__text">
+          <strong>AI Engineering Roadmap</strong>
+          <small>Study Tracker</small>
+        </span>
+      </a>
+
+      <div class="topbar__progress">
+        <div class="topbar__progress-head">
+          <span>Overall progress</span>
+          <span class="topbar__percent" id="topPercent">0%</span>
+        </div>
+        <div class="bar bar--top" id="topBar" role="progressbar" aria-label="Overall roadmap progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="bar__fill" id="topFill"></div>
+        </div>
+        <div class="topbar__counts" id="topCounts">0 of 0 topics complete</div>
+      </div>
+
+      <div class="topbar__actions">
+        <button type="button" class="btn btn--ghost" id="btnExpand" title="Open every level and module">Expand all</button>
+        <button type="button" class="btn btn--ghost" id="btnCollapse" title="Close every level and module">Collapse all</button>
+        <button type="button" class="btn btn--ghost btn--danger" id="btnReset" title="Uncheck every topic">Reset</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top">
+      <div class="wrap">
+        <p class="eyebrow">Study tracker · 16 levels · 7 phases</p>
+        <h1 class="hero__title">AI Engineering Roadmap</h1>
+        <p class="hero__sub">
+          From writing software to shipping AI systems. Tick each topic as you finish it and watch your progress grow.
+        </p>
+
+        <div class="hero__progress-card">
+          <div class="hero__progress-head">
+            <div>
+              <span class="hero__progress-label">Your progress</span>
+              <span class="hero__progress-counts" id="heroCounts">0 of 0 topics complete</span>
+            </div>
+            <span class="hero__percent" id="heroPercent">0%</span>
+          </div>
+          <div class="bar bar--hero" id="heroBar" role="progressbar" aria-label="Overall roadmap progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="bar__fill" id="heroFill"></div>
+          </div>
+          <div class="hero__complete" id="heroComplete" hidden>
+            <span class="hero__complete-ico" aria-hidden="true">★</span>
+            <div>
+              <strong>Roadmap complete!</strong>
+              <span>You ticked every single topic. Time to build, ship, and show your work.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="stats" aria-label="Progress summary">
+          <div class="stat">
+            <span class="stat__label">Topics</span>
+            <span class="stat__value"><b id="statTopics">0</b><i id="statTopicsTotal">/ 0</i></span>
+            <span class="bar bar--thin stat__bar"><span class="bar__fill" id="statTopicsFill"></span></span>
+          </div>
+          <div class="stat">
+            <span class="stat__label">Modules</span>
+            <span class="stat__value"><b id="statModules">0</b><i id="statModulesTotal">/ 0</i></span>
+            <span class="bar bar--thin stat__bar"><span class="bar__fill stat__fill--green" id="statModulesFill"></span></span>
+          </div>
+          <div class="stat">
+            <span class="stat__label">Levels</span>
+            <span class="stat__value"><b id="statLevels">0</b><i id="statLevelsTotal">/ 0</i></span>
+            <span class="bar bar--thin stat__bar"><span class="bar__fill stat__fill--amber" id="statLevelsFill"></span></span>
+          </div>
+          <div class="stat">
+            <span class="stat__label">Capstones</span>
+            <span class="stat__value"><b id="statCaps">0</b><i id="statCapsTotal">/ 0</i></span>
+            <span class="bar bar--thin stat__bar"><span class="bar__fill stat__fill--pink" id="statCapsFill"></span></span>
+          </div>
+        </div>
+
+        <div class="hero__actions">
+          <button type="button" class="btn btn--soft" id="btnExport">Export progress</button>
+          <button type="button" class="btn btn--soft" id="btnImport">Import progress</button>
+          <input type="file" id="importFile" accept="application/json,.json" hidden>
+          <a class="btn btn--soft" href="https://ai-engineer-roadmap-2026.vercel.app/" target="_blank" rel="noopener noreferrer">Original roadmap ↗</a>
+          <span class="hero__saved" id="saveStatus" aria-live="polite">Progress is saved automatically in this browser.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Level map -->
+    <section class="section section--tight" aria-labelledby="mapHeading">
+      <div class="wrap">
+        <div class="section__head">
+          <div>
+            <p class="eyebrow">The path at a glance</p>
+            <h2 class="section__title" id="mapHeading">Jump to a level</h2>
+          </div>
+          <p class="section__hint">Each tile shows your progress for that level. Click one to open it.</p>
+        </div>
+        <div class="level-map" id="levelMap"></div>
+      </div>
+    </section>
+
+    <!-- Phase overview -->
+    <section class="section section--tight" aria-labelledby="phaseHeading">
+      <div class="wrap">
+        <div class="section__head">
+          <div>
+            <p class="eyebrow">Phases</p>
+            <h2 class="section__title" id="phaseHeading">Seven phases, in order</h2>
+          </div>
+          <p class="section__hint">Go through the phases in order — each one builds on the last.</p>
+        </div>
+        <div class="phase-grid" id="phaseNav"></div>
+      </div>
+    </section>
+
+    <!-- How to use it -->
+    <section class="section section--tight" aria-labelledby="howHeading">
+      <div class="wrap">
+        <div class="section__head">
+          <div>
+            <p class="eyebrow">How to use it</p>
+            <h2 class="section__title" id="howHeading">Three simple rules</h2>
+          </div>
+        </div>
+        <div class="rules">
+          <article class="rule">
+            <span class="rule__num">01</span>
+            <h3>Start where you are</h3>
+            <p>Each level tells you what you need to know first. If that is already you, skip ahead.</p>
+          </article>
+          <article class="rule">
+            <span class="rule__num">02</span>
+            <h3>Do one level at a time</h3>
+            <p>Work through the levels in order. Each one builds on the last, and most end with a project.</p>
+          </article>
+          <article class="rule">
+            <span class="rule__num">03</span>
+            <h3>Finish by building</h3>
+            <p>Count a level as done only when you have built its project and can do everything it lists. Watching videos alone is not enough.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Roadmap -->
+    <section class="section" aria-labelledby="roadmapHeading">
+      <div class="wrap">
+        <div class="section__head section__head--roadmap">
+          <div>
+            <p class="eyebrow">The roadmap</p>
+            <h2 class="section__title" id="roadmapHeading">All 16 levels, in order</h2>
+          </div>
+        </div>
+
+        <div class="toolbar" role="search">
+          <label class="search">
+            <svg class="search__ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <input type="search" id="searchInput" placeholder="Search topics, modules, or levels…" autocomplete="off" spellcheck="false" aria-label="Search topics, modules, or levels">
+            <button type="button" class="search__clear" id="searchClear" hidden aria-label="Clear search">×</button>
+          </label>
+          <label class="switch">
+            <input type="checkbox" id="hideDone">
+            <span class="switch__track" aria-hidden="true"><span class="switch__thumb"></span></span>
+            <span class="switch__label">Hide completed topics</span>
+          </label>
+          <button type="button" class="btn btn--ghost btn--small" id="btnClearFilters" hidden>Clear filters</button>
+        </div>
+        <p class="filter-status" id="filterStatus" hidden></p>
+
+        <div id="roadmap" class="roadmap"></div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div class="wrap footer__inner">
+        <div>
+          <strong>AI Engineering Roadmap · Study Tracker</strong>
+          <p>An unofficial study tracker. Topic list and structure follow the <a href="https://ai-engineer-roadmap-2026.vercel.app/" target="_blank" rel="noopener noreferrer">CampusX AI Engineering Roadmap</a>; level descriptions are original summaries. Your progress lives only in this browser.</p>
+        </div>
+        <a class="btn btn--ghost btn--small" href="#top">Back to top ↑</a>
+      </div>
+    </footer>
+  </main>
+
+  <!-- Official notes viewer -->
+  <div class="notes-overlay" id="notesOverlay" hidden>
+    <div class="notes-panel" role="dialog" aria-modal="true" aria-labelledby="notesTitle">
+      <header class="notes-bar">
+        <div class="notes-bar__title">
+          <span class="notes-bar__eyebrow">Official notes</span>
+          <strong id="notesTitle">Official roadmap</strong>
+        </div>
+        <div class="notes-bar__actions">
+          <a class="btn btn--soft btn--small" id="notesExternal" href="https://ai-engineer-roadmap-2026.vercel.app/" target="_blank" rel="noopener noreferrer">Open in new tab ↗</a>
+          <button type="button" class="btn btn--ghost btn--small" id="notesClose" aria-label="Close official notes">Close ✕</button>
+        </div>
+      </header>
+      <div class="notes-frame-wrap">
+        <div class="notes-loading" id="notesLoading" role="status">
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="notesLoadingText">Loading official notes…</span>
+        </div>
+        <iframe id="notesFrame" class="notes-frame" title="Official roadmap notes" referrerpolicy="no-referrer"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <button type="button" class="to-top" id="toTop" aria-label="Back to top" title="Back to top">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="confetti" id="confetti" aria-hidden="true"></div>
+
+  <noscript>
+    <div class="noscript">This tracker needs JavaScript enabled to render the roadmap and save your progress.</div>
+  </noscript>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
