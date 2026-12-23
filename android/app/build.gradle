@@ -13,14 +13,7 @@ android {
 
     flavorDimensions "edition"
     productFlavors {
-        // Private build for the repo owner: GitHub sync + progress.json refresh.
-        personal {
-            dimension "edition"
-            applicationId "com.augustcoding.airoadmapwidget"
-            versionCode 6
-            versionName "1.3.0"
-        }
-        // Public build shared with other people: bundled tracker, all data stays on-device.
+        // Public build: bundled tracker, all data stays on-device.
         local {
             dimension "edition"
             applicationId "com.augustcoding.airoadmapwidget.local"
@@ -71,8 +64,8 @@ android {
     }
 }
 
-// Bundle the tracker's static site into the public local-only APK. The generated index.html
-// sets a flag before app.js runs so the GitHub sync UI/network paths are disabled.
+// Bundle the tracker's static site into the public local-only APK. index.html already sets
+// the local-only flag before app.js runs and the Google Fonts links are dropped for offline use.
 tasks.register("prepareLocalWebAssets", Sync) {
     from(rootProject.projectDir.parentFile) {
         include "index.html", "app.js", "styles.css", "data.js"
@@ -80,13 +73,9 @@ tasks.register("prepareLocalWebAssets", Sync) {
     }
     into layout.buildDirectory.dir("generated/localWebAssets")
     filter { String line ->
-        // Offline/local-only: skip external Google Fonts links and fall back to system fonts,
-        // and flag sync off before app.js runs.
+        // Offline/local-only: skip external Google Fonts links and fall back to system fonts.
         if (line.contains("fonts.googleapis.com") || line.contains("fonts.gstatic.com")) {
             return ''
-        }
-        if (line.contains('<script src="data.js"></script>')) {
-            return '  <script>window.AI_ROADMAP_LOCAL_ONLY = true;</script>\n' + line
         }
         return line
     }

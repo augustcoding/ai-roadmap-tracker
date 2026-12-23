@@ -46,7 +46,6 @@ public class MainActivity extends Activity {
     private static final int MENU_WIDGET = 2;
     private static final int MENU_UPDATE = 3;
     private static final int REQ_FILE = 51;
-    private static final String LOCAL_ASSET_HOST = "appassets.androidplatform.net";
     private static final ExecutorService UPDATE_IO = Executors.newSingleThreadExecutor();
 
     private WebView web;
@@ -83,7 +82,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                if (FlavorConfig.LOCAL_ONLY) return localAssetResponse(request.getUrl());
+                if (FlavorConfig.BUNDLED_WEB) return localAssetResponse(request.getUrl());
                 return null;
             }
 
@@ -166,17 +165,17 @@ public class MainActivity extends Activity {
         return base;
     }
 
-    /** Serves the bundled tracker files for the local-only flavor from app assets. */
+    /** Serves the bundled tracker files from app assets for builds with a bundled page. */
     private WebResourceResponse localAssetResponse(Uri uri) {
-        if (uri == null || !LOCAL_ASSET_HOST.equalsIgnoreCase(uri.getHost())) return null;
+        if (uri == null || !FlavorConfig.ASSET_HOST.equalsIgnoreCase(uri.getHost())) return null;
         String path = uri.getPath();
         if (path == null) return null;
-        String prefix = "/www/";
-        if (path.equals("/www") || path.equals("/www/")) path = prefix + "index.html";
+        String prefix = FlavorConfig.ASSET_PATH_PREFIX;
         if (!path.startsWith(prefix)) return null;
 
         String rel = path.substring(prefix.length());
-        if (rel.isEmpty() || rel.contains("..") || rel.startsWith("/")) return null;
+        if (rel.isEmpty()) rel = "index.html";
+        if (rel.contains("..") || rel.startsWith("/")) return null;
         String mime = mimeTypeFor(rel);
         boolean text = mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json");
         try {
@@ -208,10 +207,10 @@ public class MainActivity extends Activity {
         String host = uri.getHost() == null ? "" : uri.getHost();
         String path = uri.getPath() == null ? "" : uri.getPath();
         boolean isTracker;
-        if (FlavorConfig.LOCAL_ONLY) {
+        if (FlavorConfig.BUNDLED_WEB) {
             isTracker = "https".equals(scheme)
-                    && LOCAL_ASSET_HOST.equalsIgnoreCase(host)
-                    && path.startsWith("/www/");
+                    && FlavorConfig.ASSET_HOST.equalsIgnoreCase(host)
+                    && path.startsWith(FlavorConfig.ASSET_PATH_PREFIX);
         } else {
             isTracker = ("https".equals(scheme) || "http".equals(scheme))
                     && "augustcoding.github.io".equalsIgnoreCase(host)
