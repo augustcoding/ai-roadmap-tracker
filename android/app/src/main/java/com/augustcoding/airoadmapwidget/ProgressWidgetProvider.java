@@ -8,6 +8,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.widget.RemoteViews;
 
+import java.util.Locale;
+
 /** Home screen widget: shows cached progress immediately, then refreshes from GitHub. */
 public class ProgressWidgetProvider extends AppWidgetProvider {
 
@@ -47,7 +49,10 @@ public class ProgressWidgetProvider extends AppWidgetProvider {
 
         RemoteViews rv = new RemoteViews(app.getPackageName(), R.layout.widget_progress);
         rv.setTextViewText(R.id.widget_percent, d.percentLabel());
-        rv.setTextViewText(R.id.widget_done, d.done + " of " + d.total + " topics");
+        rv.setTextViewText(R.id.widget_done,
+                formatCount(d.done) + " of " + formatCount(d.total) + " topics");
+        rv.setTextViewText(R.id.widget_done_value, formatCount(d.done));
+        rv.setTextViewText(R.id.widget_left_value, formatCount(Math.max(0, d.total - d.done)));
         int progress = (int) Math.round(d.percent * 10.0);
         if (progress < 0) progress = 0;
         if (progress > 1000) progress = 1000;
@@ -61,5 +66,9 @@ public class ProgressWidgetProvider extends AppWidgetProvider {
         rv.setOnClickPendingIntent(R.id.widget_root, pi);
 
         mgr.updateAppWidget(widgetId, rv);
+    }
+
+    private static String formatCount(int value) {
+        return String.format(Locale.US, "%,d", value);
     }
 }

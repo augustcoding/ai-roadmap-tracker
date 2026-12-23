@@ -3,7 +3,7 @@
 One small Android app (~40 KB, plain Java, no AndroidX) that gives you:
 
 - **The tracker inside the app** — opens straight onto the roadmap (in-app browser view of the GitHub Pages tracker), so you don't need to switch to Chrome. Checkboxes, search, Sync, notes links and export all work.
-- **A home screen widget** — percent, topics done, and a progress bar.
+- **A home screen widget** — a card with a big percent, topics done, a gradient progress bar, and DONE / TO GO tiles.
 - **An ongoing notification** — percent, done/total and a progress bar, shown in the notification shade and on the lock screen.
 - **In-app updates** — **⋮ → Check for updates** checks the latest GitHub Release, downloads the APK inside the app, and hands it to Android's package installer. No need to re-download APKs from the browser; the first update asks you to allow installs from AI Roadmap in Android Settings.
 - **A "Widget & notification" screen** — cached progress, **Refresh now**, and the notification on/off switch. Open it from the tracker screen's **⋮** menu or the notification.
@@ -13,7 +13,7 @@ Tapping the widget opens the tracker in the app.
 ## Install
 
 1. Open the [Releases page](https://github.com/augustcoding/ai-roadmap-tracker/releases) on your phone.
-2. Download the latest `ai-roadmap-widget-v*.apk` (currently **v1.2.0**). This manual step is only needed once.
+2. Download the latest `ai-roadmap-widget-v*.apk` (currently **v1.2.1**). This manual step is only needed once.
 3. Open the APK. Allow **install unknown apps** for your browser/file manager when asked, then tap **Install**. It is debug-signed, which is fine for sideloading; Play Protect may ask you to confirm.
 4. Open **AI Roadmap** from your app drawer. The roadmap loads directly inside the app.
 5. After that, update from inside the app: **⋮ → Check for updates**. It checks GitHub Releases, downloads the newer APK, and opens Android's installer (approve the install prompt; the first time Android asks you to allow installs from AI Roadmap). Your progress and settings are kept. If Android restarts the app after you grant that permission, it resumes the installer automatically.

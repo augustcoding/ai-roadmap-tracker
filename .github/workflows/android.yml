@@ -62,4 +62,4 @@ jobs:
             --title "AI Roadmap ${GITHUB_REF_NAME}" \
             --notes "Android home-screen widget + progress notification for the AI Engineering Roadmap tracker.
 
-          Debug-signed APK for sideloading. After installing, add the widget from your launcher's widget picker and turn on **Progress notification** in the app."
+          Debug-signed APK for sideloading. After installing, add the widget from your launcher's widget picker and turn on **Progress notification** in the app. Already have the app? Open it and use **⋮ → Check for updates** to update in place."
