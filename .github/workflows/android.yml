@@ -46,10 +46,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          name="ai-roadmap-widget-${GITHUB_REF_NAME#widget-}.apk"
+          TAG="${GITHUB_REF_NAME#widget-}"
+          name="ai-roadmap-widget-${TAG}.apk"
           cp android/app/build/outputs/apk/debug/app-debug.apk "$name"
           gh release create "${GITHUB_REF_NAME}" "$name" \
-            --title "AI Roadmap widget ${GITHUB_REF_NAME}" \
+            --title "AI Roadmap ${GITHUB_REF_NAME}" \
             --notes "Android home-screen widget + progress notification for the AI Engineering Roadmap tracker.
 
           Debug-signed APK for sideloading. After installing, add the widget from your launcher's widget picker and turn on **Progress notification** in the app."

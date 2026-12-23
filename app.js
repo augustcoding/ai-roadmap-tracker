@@ -1408,7 +1408,17 @@
       completed: Array.from(state.checked),
       items: state.marks
     };
-    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    var text = JSON.stringify(payload, null, 2);
+    // Inside the Android app, export is handed to the native bridge to save into Downloads.
+    if (window.AndroidRoadmap && typeof window.AndroidRoadmap.saveFile === 'function') {
+      var saved = false;
+      try { saved = window.AndroidRoadmap.saveFile('ai-roadmap-progress.json', text); } catch (e) {}
+      if (saved) {
+        toast('Exported ' + state.checked.size + ' completed topic' + (state.checked.size === 1 ? '' : 's') + ' to Downloads.');
+        return;
+      }
+    }
+    var blob = new Blob([text], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;

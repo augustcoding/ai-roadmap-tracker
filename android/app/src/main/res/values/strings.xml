@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AI Roadmap</string>
+    <string name="widget_screen_title">Widget &amp; notification</string>
     <string name="widget_description">Progress bar for your AI Engineering Roadmap study tracker</string>
     <string name="tracker_url" translatable="false">https://augustcoding.github.io/ai-roadmap-tracker/</string>
 </resources>
