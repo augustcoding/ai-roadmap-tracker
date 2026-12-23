@@ -15,8 +15,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Downloads progress.json from the "progress" branch of the tracker repo (raw.githubusercontent.com,
- * no auth needed because the repo is public) and caches the numbers in SharedPreferences.
+ * Refreshes cached progress. The personal flavor downloads progress.json from the "progress"
+ * branch of the tracker repo (raw.githubusercontent.com, no auth needed because the repo is
+ * public); the public local-only flavor never fetches anything and just re-renders the widget
+ * and notification from the on-device cache.
  */
 final class ProgressFetcher {
     private static final String TAG = "AiRoadmapWidget";
@@ -35,7 +37,7 @@ final class ProgressFetcher {
     static void refreshAsync(Context context, Callback callback) {
         final Context app = context.getApplicationContext();
         EXEC.execute(() -> {
-            boolean ok = fetchAndStore(app);
+            boolean ok = FlavorConfig.LOCAL_ONLY || fetchAndStore(app);
             try {
                 ProgressWidgetProvider.updateAll(app);
             } catch (Exception e) {

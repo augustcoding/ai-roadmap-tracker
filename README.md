@@ -5,7 +5,8 @@ A study tracker for the 16-level AI Engineering Roadmap, with a checkbox for eve
 ## Use it
 
 - **Online (phone + laptop):** <https://augustcoding.github.io/ai-roadmap-tracker/>
-- **Android app:** install the latest APK from [Releases](https://github.com/augustcoding/ai-roadmap-tracker/releases) — the tracker is built in, and it adds a home-screen widget + progress notification.
+- **Android app (public, local-only):** install the latest APK from [Releases](https://github.com/augustcoding/ai-roadmap-tracker/releases) — the tracker is bundled inside the app, progress stays on the phone, and it adds a home-screen widget + progress notification.
+- **Personal Android build:** the maintainer's GitHub-synced build (`personal` flavor) is built locally and is not uploaded to public releases; it keeps loading this site and syncing with the `progress` branch.
 - **Offline on a computer:** double-click `index.html` — no server, build step, or install is needed.
 
 ## What it does
@@ -20,7 +21,7 @@ A study tracker for the 16-level AI Engineering Roadmap, with a checkbox for eve
 - **Official notes ↗** link on every module and capstone, jumping straight to that section of the original roadmap. On desktop it opens in a full-screen in-page panel; on phones and tablets it opens the official page in the same tab.
 - **Expand all / Collapse all** and **Reset** controls.
 - **Export / Import progress** as JSON (useful for backups or moving between browsers).
-- **Android app** — opens the whole tracker directly inside the app (no browser needed), plus a home-screen progress widget, an ongoing notification with a progress bar (shown on the lock screen too), and in-app updates (**⋮ → Check for updates**). Ticking topics inside the app updates the widget and notification immediately; GitHub **Sync** (optional) carries progress between this phone and your other devices. Download the APK once from the [Releases page](https://github.com/augustcoding/ai-roadmap-tracker/releases); see [`android/README.md`](android/README.md).
+- **Android app** — two flavors share the code: the public **local-only** build bundles the tracker (works offline, no account or GitHub sync, progress saved only on the phone) and updates its widget + ongoing notification immediately from in-app ticks; the private **personal** build loads this site and also pulls/syncs with the `progress` branch. Both include in-app updates (**⋮ → Check for updates**), a home-screen progress widget, and an ongoing notification with a progress bar. See [`android/README.md`](android/README.md).
 
 ## GitHub sync setup (one minute per device)
 

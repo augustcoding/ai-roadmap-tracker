@@ -12,6 +12,8 @@ final class ProgressScheduler {
     private ProgressScheduler() {}
 
     static void schedule(Context context) {
+        // Local-only progress is updated immediately from the app; no periodic network job needed.
+        if (FlavorConfig.LOCAL_ONLY) return;
         AlarmManager am = context.getSystemService(AlarmManager.class);
         if (am == null) return;
         PendingIntent pi = pendingIntent(context);
@@ -23,6 +25,7 @@ final class ProgressScheduler {
     }
 
     static void cancel(Context context) {
+        if (FlavorConfig.LOCAL_ONLY) return;
         AlarmManager am = context.getSystemService(AlarmManager.class);
         if (am != null) am.cancel(pendingIntent(context));
     }

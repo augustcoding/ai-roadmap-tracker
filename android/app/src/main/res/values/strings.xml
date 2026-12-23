@@ -3,5 +3,6 @@
     <string name="app_name">AI Roadmap</string>
     <string name="widget_screen_title">Widget &amp; notification</string>
     <string name="widget_description">Progress bar for your AI Engineering Roadmap study tracker</string>
-    <string name="tracker_url" translatable="false">https://augustcoding.github.io/ai-roadmap-tracker/</string>
+    <string name="widget_notify_help">Shows an ongoing progress bar in the notification shade and on the lock screen. Ticks made in the app update it right away; connect GitHub sync on the tracker (Sync button) to carry progress between this phone and your other devices.</string>
+    <string name="widget_help_footer">The widget and notification show what you tick in the app right away, even without GitHub sync, and refresh from GitHub in the background every 30 minutes (or with Refresh now). Connect GitHub sync on the tracker (Sync button) to merge progress with your other devices. Lock-screen widgets are not available to third-party apps on most Android phones; the ongoing notification is shown on the lock screen instead.</string>
 </resources>

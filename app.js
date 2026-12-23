@@ -15,6 +15,10 @@
   var STORAGE_KEY = 'ai-roadmap-tracker-v1';
   var SYNC_KEY = 'ai-roadmap-sync-v1';
 
+  // The public Android app bundles this page with the flag set, so progress stays on-device
+  // and the GitHub sync UI/network paths are disabled.
+  var LOCAL_ONLY = window.AI_ROADMAP_LOCAL_ONLY === true;
+
   // GitHub sync target. Progress is stored on a separate "progress" branch so
   // that saving ticks does not trigger a GitHub Pages rebuild on every change.
   var SYNC = {
@@ -942,6 +946,7 @@
   var syncLastFocus = null;
 
   function loadSyncCfg() {
+    if (LOCAL_ONLY) return;
     try {
       var raw = localStorage.getItem(SYNC_KEY);
       if (!raw) return;
@@ -1106,7 +1111,7 @@
   }
 
   async function syncNow() {
-    if (!syncCfg.token) return false;
+    if (LOCAL_ONLY || !syncCfg.token) return false;
     if (syncState.busy) { syncState.queued = true; return false; }
     var epoch = syncState.epoch;
     syncState.busy = true;
@@ -1164,7 +1169,7 @@
   }
 
   function schedulePush(delay) {
-    if (!syncCfg.token) return;
+    if (LOCAL_ONLY || !syncCfg.token) return;
     syncState.dirty = true;
     clearTimeout(pushTimer);
     pushTimer = setTimeout(function () { syncNow(); }, delay == null ? 1400 : delay);
@@ -1184,6 +1189,16 @@
   }
 
   function syncStatusInfo() {
+    if (LOCAL_ONLY) {
+      return {
+        key: 'local',
+        label: 'On this device',
+        title: 'Progress is saved on this device',
+        hero: storageOk
+          ? 'Progress is saved on this device.'
+          : 'Browser storage is unavailable — use Export progress to keep your ticks.'
+      };
+    }
     if (!syncCfg.token) {
       return {
         key: 'off',
@@ -1242,16 +1257,19 @@
   function updateSyncUI() {
     var info = syncStatusInfo();
     if (syncBtn) {
+      syncBtn.hidden = LOCAL_ONLY;
       syncBtn.classList.remove('is-synced', 'is-error', 'is-syncing');
-      if (info.key === 'synced') syncBtn.classList.add('is-synced');
-      if (info.key === 'error') syncBtn.classList.add('is-error');
-      if (info.key === 'syncing') syncBtn.classList.add('is-syncing');
+      if (!LOCAL_ONLY) {
+        if (info.key === 'synced') syncBtn.classList.add('is-synced');
+        if (info.key === 'error') syncBtn.classList.add('is-error');
+        if (info.key === 'syncing') syncBtn.classList.add('is-syncing');
+      }
       syncBtn.title = info.title;
       syncBtn.setAttribute('aria-label', info.title);
     }
     if (syncLabel) syncLabel.textContent = info.label;
     if (saveStatusEl) saveStatusEl.textContent = info.hero;
-    refreshSyncDialogDynamic();
+    if (!LOCAL_ONLY) refreshSyncDialogDynamic();
   }
 
   function renderSyncDialog() {
@@ -1286,7 +1304,7 @@
   }
 
   function openSyncDialog() {
-    if (!syncOverlay) return;
+    if (LOCAL_ONLY || !syncOverlay) return;
     syncLastFocus = document.activeElement;
     if (syncTokenInput) {
       syncTokenInput.value = '';
@@ -1320,6 +1338,7 @@
   }
 
   async function connectSync(token) {
+    if (LOCAL_ONLY) return;
     token = String(token || '').trim();
     if (!token) { showSyncError('Paste a GitHub token first.'); return; }
     if (!/^(github_pat_|ghp_|gho_|ghu_|ghs_|ghr_)/.test(token)) {
@@ -1392,6 +1411,14 @@
   }
 
   function startSync() {
+    if (LOCAL_ONLY) {
+      syncCfg.token = '';
+      if (syncOverlay) syncOverlay.hidden = true;
+      var privacyNote = document.getElementById('footerPrivacy');
+      if (privacyNote) privacyNote.textContent = 'Your progress is saved on this device only.';
+      updateSyncUI();
+      return;
+    }
     loadSyncCfg();
     if (syncTokenLink) syncTokenLink.href = 'https://github.com/settings/personal-access-tokens/new';
     updateSyncUI();

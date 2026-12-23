@@ -20,6 +20,7 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -27,8 +28,12 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.Toast;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -41,6 +46,7 @@ public class MainActivity extends Activity {
     private static final int MENU_WIDGET = 2;
     private static final int MENU_UPDATE = 3;
     private static final int REQ_FILE = 51;
+    private static final String LOCAL_ASSET_HOST = "appassets.androidplatform.net";
     private static final ExecutorService UPDATE_IO = Executors.newSingleThreadExecutor();
 
     private WebView web;
@@ -76,6 +82,12 @@ public class MainActivity extends Activity {
 
         web.setWebViewClient(new WebViewClient() {
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (FlavorConfig.LOCAL_ONLY) return localAssetResponse(request.getUrl());
+                return null;
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleUrl(request.getUrl());
             }
@@ -94,7 +106,9 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
                     Toast.makeText(MainActivity.this,
-                            "Couldn't reach the tracker. Check your internet connection and tap Reload (⋮).",
+                            FlavorConfig.LOCAL_ONLY
+                                    ? "Couldn't open the tracker. Tap Reload in the ⋮ menu."
+                                    : "Couldn't reach the tracker. Check your internet connection and tap Reload (⋮).",
                             Toast.LENGTH_LONG).show();
                 }
             }
@@ -144,7 +158,7 @@ public class MainActivity extends Activity {
      * 10-minute HTTP cache and gets the page + app.js with the progress bridge.
      */
     private String trackerUrl() {
-        String base = getString(R.string.tracker_url);
+        String base = FlavorConfig.TRACKER_URL;
         try {
             String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             if (v != null && !v.isEmpty()) return base + "?app=" + Uri.encode(v);
@@ -152,14 +166,57 @@ public class MainActivity extends Activity {
         return base;
     }
 
+    /** Serves the bundled tracker files for the local-only flavor from app assets. */
+    private WebResourceResponse localAssetResponse(Uri uri) {
+        if (uri == null || !LOCAL_ASSET_HOST.equalsIgnoreCase(uri.getHost())) return null;
+        String path = uri.getPath();
+        if (path == null) return null;
+        String prefix = "/www/";
+        if (path.equals("/www") || path.equals("/www/")) path = prefix + "index.html";
+        if (!path.startsWith(prefix)) return null;
+
+        String rel = path.substring(prefix.length());
+        if (rel.isEmpty() || rel.contains("..") || rel.startsWith("/")) return null;
+        String mime = mimeTypeFor(rel);
+        boolean text = mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json");
+        try {
+            InputStream in = getAssets().open("www/" + rel);
+            return new WebResourceResponse(mime, text ? "utf-8" : null, in);
+        } catch (IOException e) {
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
+                    new HashMap<String, String>(),
+                    new ByteArrayInputStream("Not found".getBytes()));
+        }
+    }
+
+    private static String mimeTypeFor(String path) {
+        String p = path.toLowerCase(Locale.US);
+        if (p.endsWith(".html")) return "text/html";
+        if (p.endsWith(".js")) return "application/javascript";
+        if (p.endsWith(".css")) return "text/css";
+        if (p.endsWith(".json")) return "application/json";
+        if (p.endsWith(".svg")) return "image/svg+xml";
+        if (p.endsWith(".png")) return "image/png";
+        if (p.endsWith(".ico")) return "image/x-icon";
+        if (p.endsWith(".woff2")) return "font/woff2";
+        return "application/octet-stream";
+    }
+
     /** Keep the tracker itself inside the app; send everything else to the browser. */
     private boolean handleUrl(Uri uri) {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme();
         String host = uri.getHost() == null ? "" : uri.getHost();
-        boolean isTracker = ("https".equals(scheme) || "http".equals(scheme))
-                && "augustcoding.github.io".equalsIgnoreCase(host)
-                && uri.getPath() != null
-                && uri.getPath().startsWith("/ai-roadmap-tracker");
+        String path = uri.getPath() == null ? "" : uri.getPath();
+        boolean isTracker;
+        if (FlavorConfig.LOCAL_ONLY) {
+            isTracker = "https".equals(scheme)
+                    && LOCAL_ASSET_HOST.equalsIgnoreCase(host)
+                    && path.startsWith("/www/");
+        } else {
+            isTracker = ("https".equals(scheme) || "http".equals(scheme))
+                    && "augustcoding.github.io".equalsIgnoreCase(host)
+                    && path.startsWith("/ai-roadmap-tracker");
+        }
         if (isTracker) return false;
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri));
@@ -426,8 +483,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
-        // After ticking topics the tracker pushes to GitHub about 1.5 s later.
-        // Give it a moment, then pull the fresh numbers into the widget + notification.
+        // Updates the widget/notification from cached progress. In the personal flavor this
+        // also pulls the latest progress.json from GitHub; in local-only it never uses the network.
         final Context app = getApplicationContext();
         new Handler(Looper.getMainLooper()).postDelayed(
                 () -> ProgressFetcher.refreshAsync(app, null), 3500L);

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI Roadmap</string>
+    <string name="widget_description">Progress bar for your local AI Engineering Roadmap study tracker</string>
+    <string name="widget_notify_help">Shows an ongoing progress bar in the notification shade and on the lock screen. Ticks made in the app update it right away on this device.</string>
+    <string name="widget_help_footer">The widget and notification show what you tick in the app right away. Everything stays on this device — no account or sync needed. Lock-screen widgets are not available to third-party apps on most Android phones; the ongoing notification is shown on the lock screen instead.</string>
+</resources>

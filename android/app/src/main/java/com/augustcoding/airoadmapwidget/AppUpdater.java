@@ -95,7 +95,12 @@ final class AppUpdater {
             JSONObject root = new JSONObject(body);
             String version = UpdateVersion.normalizeTag(root.optString("tag_name", ""));
             if (version.isEmpty()) throw new IOException("Release has no version tag");
+            if (UpdateVersion.compare(version, currentVersion(context)) <= 0) {
+                // Nothing newer for this build; no need to look for a matching APK.
+                return new UpdateInfo(version, null, 0);
+            }
 
+            // Only accept this flavor's own APK name. Never fall back to the other flavor's APK.
             String downloadUrl = null;
             long size = 0;
             JSONArray assets = root.optJSONArray("assets");
@@ -104,16 +109,17 @@ final class AppUpdater {
                     JSONObject asset = assets.getJSONObject(i);
                     String name = asset.optString("name", "");
                     String candidate = asset.optString("browser_download_url", "");
-                    if (!name.toLowerCase().endsWith(".apk") || !candidate.startsWith("https://")) continue;
-                    boolean preferred = name.startsWith("ai-roadmap-widget-");
-                    if (downloadUrl == null || preferred) {
-                        downloadUrl = candidate;
-                        size = asset.optLong("size", 0);
-                        if (preferred) break;
-                    }
+                    if (!name.startsWith(FlavorConfig.UPDATE_ASSET_PREFIX)
+                            || !name.toLowerCase().endsWith(".apk")
+                            || !candidate.startsWith("https://")) continue;
+                    downloadUrl = candidate;
+                    size = asset.optLong("size", 0);
+                    break;
                 }
             }
-            if (downloadUrl == null) throw new IOException("Release has no APK asset");
+            if (downloadUrl == null) {
+                throw new IOException("The latest release has no update for this app build");
+            }
             return new UpdateInfo(version, downloadUrl, size);
         } catch (IOException e) {
             throw e;

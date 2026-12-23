@@ -7,7 +7,6 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.net.Uri;
 
 /** Ongoing (silent) notification with a progress bar, shown on the lock screen too. */
 final class ProgressNotifier {
@@ -55,8 +54,8 @@ final class ProgressNotifier {
         String percent = d.percentLabel();
         String text = percent + " · " + d.done + " of " + d.total + " topics";
 
-        Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(app.getString(R.string.tracker_url)));
-        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent open = new Intent(app, MainActivity.class);
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent openPi = PendingIntent.getActivity(app, 1, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 

@@ -4,11 +4,12 @@ package com.augustcoding.airoadmapwidget;
 final class UpdateVersion {
     private UpdateVersion() {}
 
-    /** "widget-v1.2.0" / "v1.2.0" -> "1.2.0". */
+    /** "widget-v1.2.0" / "local-v1.0.0" / "v1.2.0" -> "1.2.0". */
     static String normalizeTag(String tag) {
         if (tag == null) return "";
         String t = tag.trim();
         if (t.startsWith("widget-")) t = t.substring("widget-".length());
+        else if (t.startsWith("local-")) t = t.substring("local-".length());
         if (t.startsWith("v") || t.startsWith("V")) t = t.substring(1);
         return t.trim();
     }
