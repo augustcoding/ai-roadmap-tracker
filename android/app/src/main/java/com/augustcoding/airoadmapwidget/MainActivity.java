@@ -111,7 +111,9 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (savedInstanceState == null || !web.restoreState(savedInstanceState)) {
+        if (savedInstanceState == null) {
+            web.loadUrl(getString(R.string.tracker_url));
+        } else if (web.restoreState(savedInstanceState) == null) {
             web.loadUrl(getString(R.string.tracker_url));
         }
 
