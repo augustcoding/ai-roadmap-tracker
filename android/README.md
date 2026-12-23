@@ -54,7 +54,11 @@ No token is stored by the native app itself. If you connect Sync inside the in-a
 
 ## Build
 
-The APK is built automatically by [`.github/workflows/android.yml`](../.github/workflows/android.yml) (Gradle 8.11.1 + AGP 8.7.3 + JDK 17) whenever files under `android/` change, and pushing a tag `widget-v*` builds the APK and attaches it to a GitHub Release as `ai-roadmap-widget-<version>.apk`. Locally you need JDK 17 and the Android SDK (`platforms;android-34`, `build-tools;34.0.0`):
+The APK is built automatically by [`.github/workflows/android.yml`](../.github/workflows/android.yml) (Gradle 8.11.1 + AGP 8.7.3 + JDK 17) whenever files under `android/` change, and pushing a tag `widget-v*` builds the APK and attaches it to a GitHub Release as `ai-roadmap-widget-<version>.apk`.
+
+CI signs the APK with a stable upload key stored in GitHub Actions secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) so each new version installs over the previous one. A local copy of the keystore and its password is in this folder (`release-key.p12`, `release-key-credentials.txt`, both gitignored) — back them up; if the key is lost, future updates can't install over the app without uninstalling first.
+
+Locally you need JDK 17 and the Android SDK (`platforms;android-34`, `build-tools;34.0.0`):
 
 ```bash
 cd android
