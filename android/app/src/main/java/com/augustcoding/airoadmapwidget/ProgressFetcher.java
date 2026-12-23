@@ -11,7 +11,6 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.util.Iterator;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -74,28 +73,14 @@ final class ProgressFetcher {
             int total = root.optInt("total", ProgressData.DEFAULT_TOTAL);
             if (total <= 0) total = ProgressData.DEFAULT_TOTAL;
 
-            int done = -1;
-            if (root.has("done")) {
-                done = root.optInt("done", 0);
-            } else if (root.optJSONObject("items") != null) {
-                // Older payload without "done": count positive marks.
-                JSONObject items = root.optJSONObject("items");
-                int count = 0;
-                Iterator<String> keys = items.keys();
-                while (keys.hasNext()) {
-                    if (items.optLong(keys.next(), 0L) > 0L) count++;
-                }
-                done = count;
-            }
-            if (done < 0) done = 0;
-            if (done > total) done = total;
-
-            double percent = root.optDouble("percent", done * 100.0 / total);
-            if (Double.isNaN(percent) || percent < 0) percent = done * 100.0 / total;
-            if (percent > 100) percent = 100;
-
+            int done = Math.max(0, root.optInt("done", 0));
+            double percent = root.optDouble("percent", -1.0);
+            if (Double.isNaN(percent)) percent = -1.0;
             String updatedAt = root.optString("updatedAt", "");
-            ProgressData.save(app, done, total, percent, updatedAt);
+            JSONObject items = root.optJSONObject("items");
+
+            // Merge per-topic marks so local in-app ticks survive an older remote file.
+            ProgressData.mergeRemote(app, done, total, percent, updatedAt, items);
             return true;
         } catch (Exception e) {
             Log.w(TAG, "fetch failed", e);

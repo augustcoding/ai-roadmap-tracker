@@ -1,14 +1,18 @@
 package com.augustcoding.airoadmapwidget;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -19,8 +23,14 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.Toast;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * The tracker itself, opened directly inside the app in a WebView.
@@ -29,11 +39,17 @@ import android.widget.Toast;
 public class MainActivity extends Activity {
     private static final int MENU_RELOAD = 1;
     private static final int MENU_WIDGET = 2;
+    private static final int MENU_UPDATE = 3;
     private static final int REQ_FILE = 51;
+    private static final ExecutorService UPDATE_IO = Executors.newSingleThreadExecutor();
 
     private WebView web;
     private ProgressBar webProgress;
     private ValueCallback<Uri[]> filePathCallback;
+    private boolean updateBusy;
+    private boolean waitingForInstallPermission;
+    private AlertDialog updateProgressDialog;
+    private AlertDialog installPermissionDialog;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -112,15 +128,28 @@ public class MainActivity extends Activity {
         });
 
         if (savedInstanceState == null) {
-            web.loadUrl(getString(R.string.tracker_url));
+            web.loadUrl(trackerUrl());
         } else if (web.restoreState(savedInstanceState) == null) {
-            web.loadUrl(getString(R.string.tracker_url));
+            web.loadUrl(trackerUrl());
         }
 
         // Keep the widget's background refresh/notification wired up while the app is used.
         ProgressScheduler.schedule(this);
         ProgressNotifier.ensureChannel(this);
         ProgressFetcher.refreshAsync(this, null);
+    }
+
+    /**
+     * Adds the app version to the URL so a freshly installed APK bypasses GitHub Pages'
+     * 10-minute HTTP cache and gets the page + app.js with the progress bridge.
+     */
+    private String trackerUrl() {
+        String base = getString(R.string.tracker_url);
+        try {
+            String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            if (v != null && !v.isEmpty()) return base + "?app=" + Uri.encode(v);
+        } catch (Exception ignored) {}
+        return base;
     }
 
     /** Keep the tracker itself inside the app; send everything else to the browser. */
@@ -150,6 +179,7 @@ public class MainActivity extends Activity {
     public boolean onCreateOptionsMenu(Menu menu) {
         menu.add(Menu.NONE, MENU_RELOAD, Menu.NONE, "Reload tracker");
         menu.add(Menu.NONE, MENU_WIDGET, Menu.NONE, "Widget & notification");
+        menu.add(Menu.NONE, MENU_UPDATE, Menu.NONE, "Check for updates");
         return true;
     }
 
@@ -164,7 +194,211 @@ public class MainActivity extends Activity {
             startActivity(new Intent(this, WidgetActivity.class));
             return true;
         }
+        if (id == MENU_UPDATE) {
+            checkForUpdates();
+            return true;
+        }
         return super.onOptionsItemSelected(item);
+    }
+
+    /** Looks up the latest GitHub Release and offers to download/install it if it is newer. */
+    private void checkForUpdates() {
+        if (updateBusy) return;
+        updateBusy = true;
+        final Context app = getApplicationContext();
+        final String current = AppUpdater.currentVersion(app);
+        Toast.makeText(this, "Checking for updates…", Toast.LENGTH_SHORT).show();
+        UPDATE_IO.execute(() -> {
+            AppUpdater.UpdateInfo info = null;
+            String error = null;
+            try {
+                info = AppUpdater.fetchLatest(app);
+            } catch (IOException e) {
+                error = e.getMessage() == null ? "No connection" : e.getMessage();
+            }
+            final AppUpdater.UpdateInfo found = info;
+            final String failure = error;
+            runOnUiThread(() -> {
+                updateBusy = false;
+                if (isFinishing() || isDestroyed()) return;
+                if (failure != null) {
+                    showMessage("Couldn't check for updates",
+                            failure + "\n\nCheck your internet connection and try again.");
+                    return;
+                }
+                if (UpdateVersion.compare(found.version, current) <= 0) {
+                    showMessage("You're up to date",
+                            "AI Roadmap " + current + " is the latest version.");
+                    return;
+                }
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Update available")
+                        .setMessage("AI Roadmap " + found.version + " is available. You have "
+                                + current + ".\n\nDownload and install it now? Android will ask you to confirm.")
+                        .setNegativeButton("Later", null)
+                        .setPositiveButton("Update", (d, w) -> downloadUpdate(found))
+                        .show();
+            });
+        });
+    }
+
+    private void downloadUpdate(AppUpdater.UpdateInfo info) {
+        if (updateBusy) return;
+        updateBusy = true;
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setIndeterminate(true);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(bar, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        updateProgressDialog = new AlertDialog.Builder(this)
+                .setTitle("Downloading update")
+                .setMessage("AI Roadmap " + info.version + "…")
+                .setView(box)
+                .setCancelable(false)
+                .show();
+
+        final Context app = getApplicationContext();
+        UPDATE_IO.execute(() -> {
+            File apk = null;
+            String error = null;
+            try {
+                apk = AppUpdater.download(app, info);
+            } catch (IOException e) {
+                error = e.getMessage() == null ? "Download failed" : e.getMessage();
+            }
+            final String failure = error;
+            runOnUiThread(() -> {
+                if (updateProgressDialog != null && updateProgressDialog.isShowing()) {
+                    updateProgressDialog.dismiss();
+                }
+                updateProgressDialog = null;
+                updateBusy = false;
+                if (isFinishing() || isDestroyed()) return;
+                if (failure != null) {
+                    showMessage("Couldn't download update", failure);
+                    return;
+                }
+                AppUpdater.markReady(MainActivity.this);
+                installUpdate();
+            });
+        });
+    }
+
+    private boolean canInstallPackages() {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+                || getPackageManager().canRequestPackageInstalls();
+    }
+
+    /** Starts Android's package installer, asking for "install unknown apps" permission first if needed. */
+    private void installUpdate() {
+        File apk = UpdateFileProvider.apkFile(this);
+        if (!apk.exists()) {
+            AppUpdater.clearReady(this);
+            showMessage("Couldn't install update",
+                    "The downloaded update file is missing. Please check for updates again.");
+            return;
+        }
+        if (!canInstallPackages()) {
+            waitingForInstallPermission = true;
+            installPermissionDialog = new AlertDialog.Builder(this)
+                    .setTitle("Allow app installs")
+                    .setMessage("Android needs your permission for AI Roadmap to install its updates. "
+                            + "Tap Open settings, turn on \"Allow from this source\", then come back — "
+                            + "the update will continue.")
+                    .setNegativeButton("Cancel", (d, w) -> {
+                        waitingForInstallPermission = false;
+                        AppUpdater.clearReady(MainActivity.this);
+                    })
+                    .setOnCancelListener(d -> {
+                        waitingForInstallPermission = false;
+                        AppUpdater.clearReady(MainActivity.this);
+                    })
+                    .setPositiveButton("Open settings", (d, w) -> openInstallPermissionSettings())
+                    .show();
+            return;
+        }
+        finishPendingInstall();
+    }
+
+    private void openInstallPermissionSettings() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            waitingForInstallPermission = false;
+            AppUpdater.clearReady(this);
+            showMessage("Couldn't open settings",
+                    "Allow \"Install unknown apps\" for AI Roadmap in Android Settings, then check for updates again.");
+        }
+    }
+
+    /** Consumes the ready flag and hands the downloaded APK to the system package installer. */
+    private void finishPendingInstall() {
+        AppUpdater.clearReady(this);
+        File apk = UpdateFileProvider.apkFile(this);
+        if (!apk.exists()) {
+            showMessage("Couldn't install update",
+                    "The downloaded update file is missing. Please check for updates again.");
+            return;
+        }
+        launchInstaller();
+    }
+
+    private void launchInstaller() {
+        Uri uri = UpdateFileProvider.apkUri(this);
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(uri, "application/vnd.android.package-archive");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.setClipData(ClipData.newRawUri("ai-roadmap-update.apk", uri));
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            showMessage("Couldn't open installer",
+                    "Android's package installer is not available on this device.");
+        }
+    }
+
+    private void showMessage(String title, String message) {
+        if (isFinishing() || isDestroyed()) return;
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (waitingForInstallPermission) {
+            if (canInstallPackages()) {
+                waitingForInstallPermission = false;
+                finishPendingInstall();
+            } else if (installPermissionDialog == null || !installPermissionDialog.isShowing()) {
+                // Back from Settings without granting: the update stays downloaded but needs a retry.
+                waitingForInstallPermission = false;
+                AppUpdater.clearReady(this);
+                Toast.makeText(this,
+                        "Install permission is still off. Allow it in Settings, then check for updates again.",
+                        Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        // Granting "install unknown apps" kills and restarts the app while Settings is open.
+        // Pick the pending install back up after that restart.
+        if (AppUpdater.isReady(this)) {
+            if (canInstallPackages()) {
+                finishPendingInstall();
+            } else {
+                AppUpdater.clearReady(this);
+                Toast.makeText(this,
+                        "The update needs install permission. Tap ⋮ → Check for updates to finish.",
+                        Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     @Override
@@ -201,6 +435,14 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (updateProgressDialog != null && updateProgressDialog.isShowing()) {
+            updateProgressDialog.dismiss();
+        }
+        updateProgressDialog = null;
+        if (installPermissionDialog != null && installPermissionDialog.isShowing()) {
+            installPermissionDialog.dismiss();
+        }
+        installPermissionDialog = null;
         if (web != null) {
             web.setWebChromeClient(null);
             web.setWebViewClient(null);

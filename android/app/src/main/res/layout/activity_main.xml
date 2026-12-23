@@ -108,7 +108,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Shows an ongoing progress bar in the notification shade and on the lock screen. Pull down the notification shade to see the full bar. The roadmap itself is built into the app — go back to tick topics. Connect GitHub sync on the tracker's Sync button so progress reaches the widget and notification."
+            android:text="Shows an ongoing progress bar in the notification shade and on the lock screen. Ticks made in the app update it right away; connect GitHub sync on the tracker (Sync button) to carry progress between this phone and your other devices."
             android:textColor="@color/muted"
             android:textSize="13sp" />
 
@@ -133,7 +133,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="22dp"
-            android:text="The widget and notification read progress.json from the progress branch of augustcoding/ai-roadmap-tracker. Tick topics in the tracker with GitHub sync on, and they update here — automatically on leaving the tracker screen, when you open this screen, every 30 minutes in the background, or immediately with Refresh now. Lock-screen widgets are not available to third-party apps on most Android phones; the ongoing notification is shown on the lock screen instead."
+            android:text="The widget and notification show what you tick in the app right away, even without GitHub sync, and refresh from GitHub in the background every 30 minutes (or with Refresh now). Connect GitHub sync on the tracker (Sync button) to merge progress with your other devices. Lock-screen widgets are not available to third-party apps on most Android phones; the ongoing notification is shown on the lock screen instead."
             android:textColor="@color/faint"
             android:textSize="12sp" />
     </LinearLayout>

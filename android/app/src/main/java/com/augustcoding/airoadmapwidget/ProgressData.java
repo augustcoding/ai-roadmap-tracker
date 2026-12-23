@@ -3,9 +3,11 @@ package com.augustcoding.airoadmapwidget;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONObject;
+
 import java.util.Locale;
 
-/** Cached snapshot of progress.json (done / total / percent). */
+/** Cached progress snapshot (done / total / percent) plus merged topic marks. */
 final class ProgressData {
     private static final String PREFS = "ai_roadmap_progress";
     private static final String KEY_DONE = "done";
@@ -14,8 +16,9 @@ final class ProgressData {
     private static final String KEY_UPDATED_AT = "updatedAt";
     private static final String KEY_FETCHED_AT = "fetchedAt";
     private static final String KEY_LAST_ERROR = "lastError";
+    private static final String KEY_ITEMS = "items";
 
-    static final int DEFAULT_TOTAL = 1126;
+    static final int DEFAULT_TOTAL = ProgressMath.DEFAULT_TOTAL;
 
     final int done;
     final int total;
@@ -47,15 +50,79 @@ final class ProgressData {
                 p.getString(KEY_LAST_ERROR, ""));
     }
 
-    static void save(Context context, int done, int total, double percent, String updatedAt) {
-        SharedPreferences.Editor e = context.getApplicationContext()
-                .getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
+    /**
+     * Merges marks reported by the in-app tracker into the cached snapshot and stores it.
+     * Called from the WebView JS bridge whenever a topic is ticked/unticked, imported or reset.
+     */
+    static synchronized boolean applyLocal(Context context, String payloadJson) {
+        JSONObject root;
+        try {
+            root = new JSONObject(payloadJson == null ? "{}" : payloadJson);
+        } catch (Exception e) {
+            return false;
+        }
+        Context app = context.getApplicationContext();
+        SharedPreferences p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+
+        int total = root.optInt("total", 0);
+        if (total <= 0) total = p.getInt(KEY_TOTAL, DEFAULT_TOTAL);
+        if (total <= 0) total = DEFAULT_TOTAL;
+
+        JSONObject cached = ProgressMath.parse(p.getString(KEY_ITEMS, "{}"));
+        JSONObject incoming = root.optJSONObject("items");
+        JSONObject merged = ProgressMath.merge(cached, incoming);
+
+        int done = ProgressMath.clampDone(ProgressMath.countDone(merged), total);
+        saveSnapshot(p, merged, done, total, ProgressMath.percent(done, total),
+                root.optString("updatedAt", ""));
+        return true;
+    }
+
+    /**
+     * Merges a downloaded progress.json into the cached snapshot. Ticks made in the app that
+     * have not been pushed to GitHub yet are kept (per-topic last-write-wins), so a background
+     * refresh of an older remote file cannot replace them with 0.
+     */
+    static synchronized void mergeRemote(Context context, int remoteDone, int remoteTotal,
+                                         double remotePercent, String remoteUpdatedAt,
+                                         JSONObject remoteItems) {
+        Context app = context.getApplicationContext();
+        SharedPreferences p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+
+        int total = remoteTotal > 0 ? remoteTotal : p.getInt(KEY_TOTAL, DEFAULT_TOTAL);
+        if (total <= 0) total = DEFAULT_TOTAL;
+
+        JSONObject cached = ProgressMath.parse(p.getString(KEY_ITEMS, "{}"));
+        JSONObject snapshot;
+        int done;
+        double percent;
+        if (remoteItems != null) {
+            snapshot = ProgressMath.merge(cached, remoteItems);
+            done = ProgressMath.clampDone(ProgressMath.countDone(snapshot), total);
+            percent = ProgressMath.percent(done, total);
+        } else if (cached.length() > 0) {
+            snapshot = cached;
+            done = ProgressMath.clampDone(ProgressMath.countDone(cached), total);
+            percent = ProgressMath.percent(done, total);
+        } else {
+            snapshot = new JSONObject();
+            done = ProgressMath.clampDone(remoteDone, total);
+            percent = (remotePercent >= 0 && remotePercent <= 100)
+                    ? remotePercent : ProgressMath.percent(done, total);
+        }
+        saveSnapshot(p, snapshot, done, total, percent, remoteUpdatedAt);
+    }
+
+    private static void saveSnapshot(SharedPreferences p, JSONObject items, int done, int total,
+                                     double percent, String updatedAt) {
+        SharedPreferences.Editor e = p.edit();
         e.putInt(KEY_DONE, done);
         e.putInt(KEY_TOTAL, total);
         e.putFloat(KEY_PERCENT, (float) percent);
         e.putString(KEY_UPDATED_AT, updatedAt == null ? "" : updatedAt);
         e.putLong(KEY_FETCHED_AT, System.currentTimeMillis());
         e.putString(KEY_LAST_ERROR, "");
+        e.putString(KEY_ITEMS, items == null ? "{}" : items.toString());
         e.apply();
     }
 

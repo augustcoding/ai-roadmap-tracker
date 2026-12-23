@@ -20,7 +20,7 @@ A study tracker for the 16-level AI Engineering Roadmap, with a checkbox for eve
 - **Official notes ↗** link on every module and capstone, jumping straight to that section of the original roadmap. On desktop it opens in a full-screen in-page panel; on phones and tablets it opens the official page in the same tab.
 - **Expand all / Collapse all** and **Reset** controls.
 - **Export / Import progress** as JSON (useful for backups or moving between browsers).
-- **Android app** — opens the whole tracker directly inside the app (no browser needed), plus a home-screen progress widget and an ongoing notification with a progress bar (shown on the lock screen too). Download the APK from the [Releases page](https://github.com/augustcoding/ai-roadmap-tracker/releases); see [`android/README.md`](android/README.md). The widget/notification read `progress.json`, so connect **Sync** on the tracker (in the app or in a browser) for ticks to reach them.
+- **Android app** — opens the whole tracker directly inside the app (no browser needed), plus a home-screen progress widget, an ongoing notification with a progress bar (shown on the lock screen too), and in-app updates (**⋮ → Check for updates**). Ticking topics inside the app updates the widget and notification immediately; GitHub **Sync** (optional) carries progress between this phone and your other devices. Download the APK once from the [Releases page](https://github.com/augustcoding/ai-roadmap-tracker/releases); see [`android/README.md`](android/README.md).
 
 ## GitHub sync setup (one minute per device)
 

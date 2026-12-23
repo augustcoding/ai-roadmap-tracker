@@ -5,6 +5,8 @@ import android.content.Context;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.webkit.JavascriptInterface;
 
@@ -14,15 +16,35 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Small JS bridge exposed to the tracker page loaded in the in-app WebView.
- * Only used so "Export progress" saves a JSON backup into Downloads (Android WebView
- * cannot download blob: URLs).
+ * Small JS bridge exposed to the tracker page loaded in the in-app WebView:
+ * progress updates for the widget/notification, and file export into Downloads
+ * (Android WebView cannot download blob: URLs).
  */
 public class WebAppBridge {
     private final Context context;
 
     WebAppBridge(Context context) {
         this.context = context.getApplicationContext();
+    }
+
+    /**
+     * Called by the tracker whenever progress changes (tick, uncheck, import, reset or sync).
+     * Updates the widget and notification straight away, without waiting for GitHub sync.
+     */
+    @JavascriptInterface
+    public boolean updateProgress(String payloadJson) {
+        boolean ok = ProgressData.applyLocal(context, payloadJson);
+        if (ok) {
+            new Handler(Looper.getMainLooper()).post(() -> {
+                try {
+                    ProgressWidgetProvider.updateAll(context);
+                } catch (Exception ignored) {}
+                try {
+                    ProgressNotifier.update(context);
+                } catch (Exception ignored) {}
+            });
+        }
+        return ok;
     }
 
     @JavascriptInterface

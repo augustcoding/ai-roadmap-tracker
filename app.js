@@ -173,6 +173,23 @@
       storageOk = false;
     }
     updateSaveStatus();
+    reportProgressToHost();
+  }
+
+  // Inside the Android app: hand the marks to the native side on every change so the
+  // home-screen widget and notification update immediately, even without GitHub sync.
+  function reportProgressToHost() {
+    var bridge = window.AndroidRoadmap;
+    if (!bridge || typeof bridge.updateProgress !== 'function') return;
+    var done = countDone(ALL_IDS);
+    var payload = {
+      total: TOTAL,
+      done: done,
+      percent: TOTAL ? Math.round((done / TOTAL) * 1000) / 10 : 0,
+      updatedAt: new Date().toISOString(),
+      items: state.marks
+    };
+    try { bridge.updateProgress(JSON.stringify(payload)); } catch (e) {}
   }
 
   function setMark(id, on) {
@@ -1734,5 +1751,6 @@
   buildNav();
   render();
   updateProgress();
+  reportProgressToHost();
   startSync();
 })();
