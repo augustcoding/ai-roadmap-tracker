@@ -6,7 +6,6 @@ A local-only study tracker for the 16-level AI Engineering Roadmap, with a check
 
 - **Web (local-only):** <https://augustcoding.github.io/ai-roadmap-tracker/> - works offline after loading, and also runs by double-clicking `index.html` (no server, build step, or install needed).
 - **Android app (public, local-only):** install the latest APK from [Releases](https://github.com/augustcoding/ai-roadmap-tracker/releases) - the tracker is bundled inside the app, progress stays on the phone, and it adds a home-screen widget + progress notification. Updates install in place from **⋮ → Check for updates**.
-- **Personal synced build (private):** the maintainer's GitHub-synced web page and Android app live in a separate private repository, with progress kept on a private `progress` branch. Nothing from that private tracker is published here.
 
 ## What it does
 
@@ -41,4 +40,4 @@ Progress is stored under the browser key `ai-roadmap-tracker-v1`; exporting prog
 
 - This is an unofficial study tracker. The structure, module names, and topic titles follow the [CampusX AI Engineering Roadmap](https://ai-engineer-roadmap-2026.vercel.app/); level summaries and capstone outcome lines are original short summaries rather than copied prose.
 - The 100-day accelerated companion track is not included; it is available on the original site.
-- The public repository no longer hosts synced progress. The personal synced tracker and its `progress` branch live in the private `ai-roadmap-personal` repository.
+- Progress is stored only in this browser (`ai-roadmap-tracker-v1`); export a JSON backup if you want to move it to another browser or device.

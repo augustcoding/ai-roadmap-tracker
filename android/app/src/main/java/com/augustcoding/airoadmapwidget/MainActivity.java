@@ -482,8 +482,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
-        // Updates the widget/notification from cached progress. In the personal flavor this
-        // also pulls the latest progress.json from GitHub; in local-only it never uses the network.
+        // Updates the widget/notification from the on-device progress cache; never uses the network.
         final Context app = getApplicationContext();
         new Handler(Looper.getMainLooper()).postDelayed(
                 () -> ProgressFetcher.refreshAsync(app, null), 3500L);

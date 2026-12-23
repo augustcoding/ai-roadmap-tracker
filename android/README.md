@@ -8,8 +8,6 @@ A small Android app (plain Java, no AndroidX) for the public **local-only** buil
 - **In-app updates:** **⋮ → Check for updates** downloads and installs the latest public release of this build in place, keeping progress and settings.
 - **Published as:** `ai-roadmap-local-v*.apk` on the [Releases page](https://github.com/augustcoding/ai-roadmap-tracker/releases).
 
-The maintainer's private, GitHub-synced personal build lives in a separate private repository and is never attached to a public release or built here.
-
 ## Install (public local-only app)
 
 1. Open the [Releases page](https://github.com/augustcoding/ai-roadmap-tracker/releases) on your phone.
@@ -63,7 +61,7 @@ The app stores progress only on the device. No token, account, or progress file 
 
 ## Build
 
-The APK is built by [`.github/workflows/android.yml`](../.github/workflows/android.yml) (Gradle 8.11.1 + AGP 8.7.3 + JDK 17). On `main` it compiles the public local-only APK and uploads it as a workflow artifact. Pushing a tag `local-v*` creates a GitHub Release with the public APK as `ai-roadmap-local-<version>.apk`. Personal synced builds live in a separate private repository and are never attached to a release.
+The APK is built by [`.github/workflows/android.yml`](../.github/workflows/android.yml) (Gradle 8.11.1 + AGP 8.7.3 + JDK 17). On `main` it compiles the public local-only APK and uploads it as a workflow artifact. Pushing a tag `local-v*` creates a GitHub Release with the public APK as `ai-roadmap-local-<version>.apk`. This is the only app build in the repository.
 
 CI signs with the stable upload key stored in GitHub Actions secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) so each version installs over the previous one. A local copy of the keystore and its password is in this folder (`release-key.p12`, `release-key-credentials.txt`, both gitignored) - back them up; if the key is lost, future updates can't install over the app without uninstalling first.
 

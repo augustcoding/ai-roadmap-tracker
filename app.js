@@ -28,13 +28,6 @@
     path: 'progress.json',
     api: 'https://api.github.com'
   };
-  // Private personal pages can point sync at a different repository by setting this before app.js.
-  var syncOverride = window.AI_ROADMAP_SYNC_CONFIG;
-  if (syncOverride) {
-    ['owner', 'repo', 'branch', 'path'].forEach(function (key) {
-      if (typeof syncOverride[key] === 'string' && syncOverride[key]) SYNC[key] = syncOverride[key];
-    });
-  }
   SYNC.repoUrl = 'https://github.com/' + SYNC.owner + '/' + SYNC.repo;
   SYNC.rawUrl = 'https://raw.githubusercontent.com/' + SYNC.owner + '/' + SYNC.repo + '/' + SYNC.branch + '/' + SYNC.path;
 
@@ -979,16 +972,6 @@
         localStorage.removeItem(SYNC_KEY);
       }
     } catch (e) {}
-    // Android personal app: let the native widget/notification fetch the private repo securely.
-    var bridge = window.AndroidRoadmap;
-    if (!bridge) return;
-    try {
-      if (syncCfg.token && typeof bridge.storeSyncToken === 'function') {
-        bridge.storeSyncToken(syncCfg.token);
-      } else if (!syncCfg.token && typeof bridge.clearSyncToken === 'function') {
-        bridge.clearSyncToken();
-      }
-    } catch (e) {}
   }
 
   function ghHeaders(token, extra) {
@@ -1437,7 +1420,6 @@
       return;
     }
     loadSyncCfg();
-    persistSyncCfg();
     if (syncTokenLink) syncTokenLink.href = 'https://github.com/settings/personal-access-tokens/new';
     updateSyncUI();
     if (!syncCfg.token) return;
